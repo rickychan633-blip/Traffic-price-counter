@@ -60,7 +60,7 @@
           香港交通票價精算系統 <span class="text-cyan-400 font-mono text-xs sm:text-sm">B1-Lite</span>
         </h1>
         <div id="meta-line" class="text-[11px] text-slate-400 truncate">
-          載入 GTFS 及規則資料中…
+          載入 GTFS、港鐵站對站票價及規則資料中…
         </div>
       </div>
     </div>
@@ -70,7 +70,7 @@
   <!-- Main Workspace -->
   <div class="flex-1 min-h-0 flex flex-col lg:flex-row">
     <!-- Left Sidebar -->
-    <aside class="w-full lg:w-[430px] xl:w-[460px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-900/80 flex flex-col max-h-[55vh] lg:max-h-none min-h-0">
+    <aside class="w-full lg:w-[440px] xl:w-[470px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-900/80 flex flex-col max-h-[55vh] lg:max-h-none min-h-0">
       <!-- Controls -->
       <div class="p-3.5 border-b border-slate-800 space-y-3 shrink-0">
         <!-- Origin / Destination Search -->
@@ -160,7 +160,7 @@
         <div>
           <div class="flex items-center justify-between mb-1.5">
             <span class="text-[11px] font-medium text-slate-400">乘客身份（即時重算及排序）</span>
-            <span class="text-[11px] text-slate-500">半徑 450 米內</span>
+            <span class="text-[11px] text-slate-500">起終點半徑 450 米</span>
           </div>
           <div id="identity-group" class="grid grid-cols-5 gap-1">
             <button data-id="adult" class="id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border transition">成人</button>
@@ -168,6 +168,19 @@
             <button data-id="child" class="id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border transition">小童</button>
             <button data-id="joyyou" class="id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border transition">樂悠咭</button>
             <button data-id="pwd" class="id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border transition">殘疾人士</button>
+          </div>
+        </div>
+
+        <!-- Walking Transfer Limit -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-medium text-slate-400">步行轉乘上限（80 m/min，不計 ETA）</span>
+          </div>
+          <div id="walk-limit-group" class="grid grid-cols-4 gap-1">
+            <button data-walk="0" class="walk-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border transition">僅同站</button>
+            <button data-walk="800" class="walk-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border transition">10 分 (800m)</button>
+            <button data-walk="960" class="walk-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border transition">12 分 (960m)</button>
+            <button data-walk="1200" class="walk-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border transition">15 分 (1200m)</button>
           </div>
         </div>
 
@@ -186,7 +199,7 @@
       <div id="results-list" class="flex-1 min-h-0 overflow-y-auto custom-scroll p-3 space-y-2">
         <div class="rounded-xl border border-dashed border-slate-700/80 bg-slate-950/40 p-4 text-center text-xs text-slate-400 leading-relaxed">
           於上方搜尋全港地名或直接點擊地圖落針，<br />
-          系統會搜尋起終點 450 米內車站的直達及同站轉乘 1 次方案。
+          系統會搜尋起終點 450 米內巴士／小巴／港鐵站，計直達及步行轉乘 1 次方案。
         </div>
       </div>
     </aside>
@@ -194,11 +207,13 @@
     <!-- Map Container -->
     <main class="flex-1 min-h-[260px] relative">
       <div id="map" class="w-full h-full"></div>
-      <div class="absolute bottom-3 left-3 z-[400] rounded-lg border border-slate-700/90 bg-slate-900/90 backdrop-blur px-2.5 py-1.5 text-[11px] text-slate-300 pointer-events-none flex items-center gap-3">
+      <div class="absolute bottom-3 left-3 z-[400] rounded-lg border border-slate-700/90 bg-slate-900/90 backdrop-blur px-2.5 py-1.5 text-[11px] text-slate-300 pointer-events-none flex flex-wrap items-center gap-3">
         <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>起點</span>
         <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-400"></span>終點</span>
         <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-cyan-400"></span>第 1 程</span>
         <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-amber-400"></span>第 2 程</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-purple-500"></span>港鐵</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-3 border-t-2 border-dashed border-purple-300"></span>步行轉乘</span>
       </div>
     </main>
   </div>
@@ -208,8 +223,12 @@
       "use strict";
 
       const RADIUS_M = 450;
-      const MAX_LEG1_PER_STOP = 25;
+      const WALK_SPEED_M_PER_MIN = 80;
+      const MAX_LEG1_PER_STOP = 18;
+      const MAX_LEG2_PER_STOP = 18;
       const MAX_RESULTS_DISPLAY = 60;
+      const CELL_LAT = 0.0036; // ~400 m
+      const CELL_LON = 0.0039; // ~400 m at 22.3°N
       const DEFAULT_UNVERIFIED_LABEL = "僅計官方原價（未核實優惠）";
       const SEARCH_ENDPOINTS = [
         "https://geodata.gov.hk/gs/api/v1.0.0/locationSearch",
@@ -219,9 +238,13 @@
 
       const state = {
         data: null,
+        mtr: null,
         rules: null,
         stopToRoutes: new Map(), // stopId -> Array<[routeId, stopIndex]>
+        mtrIndexMap: new Map(), // stationId -> upper-triangle index
+        mtrPathCache: new Map(), // `${src}:${dst}` -> path obj
         identity: "adult",
+        maxTransferWalkM: 800,
         pinMode: "origin", // "origin" | "dest"
         origin: null, // { lat, lon, label }
         dest: null, // { lat, lon, label }
@@ -284,10 +307,6 @@
             Math.sin(dLon / 2) *
             Math.sin(dLon / 2);
         return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      }
-
-      function isMtrRail(agency) {
-        return /^(MTR|MTR_RAIL|RAIL|LR)$/i.test(String(agency || "").trim());
       }
 
       function isGmb(agency) {
@@ -356,7 +375,6 @@
               120) /
             cosP;
 
-        // Geocentric ECEF conversion on International 1924
         const sL = Math.sin(latHK);
         const cL = Math.cos(latHK);
         const sO = Math.sin(lonHK);
@@ -366,7 +384,6 @@
         const Y = v * cL * sO;
         const Z = v * (1 - e2) * sL;
 
-        // PROJ towgs84=-162.619,-276.959,-161.764,0.067753,-2.24365,-1.15883,-1.09425 (position vector)
         const arcsec = Math.PI / (180 * 3600);
         const dx = -162.619;
         const dy = -276.959;
@@ -380,7 +397,6 @@
         const Yw = dy + s * (rz * X + Y - rx * Z);
         const Zw = dz + s * (-ry * X + rx * Y + Z);
 
-        // WGS84 ellipsoid ECEF -> geodetic
         const aw = 6378137.0;
         const fw = 1 / 298.257223563;
         const e2w = 2 * fw - fw * fw;
@@ -391,10 +407,7 @@
           const vw = aw / Math.sqrt(1 - e2w * Math.sin(latW) ** 2);
           latW = Math.atan2(Zw + e2w * vw * Math.sin(latW), p);
         }
-        return {
-          lat: latW / deg,
-          lon: lonW / deg,
-        };
+        return { lat: latW / deg, lon: lonW / deg };
       }
 
       // Map setup
@@ -443,6 +456,15 @@
           : "shrink-0 px-2 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300 hover:border-rose-500/40 hover:text-rose-300 transition";
       }
 
+      function updateWalkLimitUI() {
+        document.querySelectorAll(".walk-btn").forEach((btn) => {
+          const active = Number(btn.dataset.walk) === state.maxTransferWalkM;
+          btn.className = active
+            ? "walk-btn px-1.5 py-1.5 rounded-lg text-[11px] font-semibold border border-purple-400 bg-purple-500/20 text-purple-200 transition"
+            : "walk-btn px-1.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-700 bg-slate-950/70 text-slate-300 hover:border-slate-500 hover:text-white transition";
+        });
+      }
+
       function updateIdentityUI() {
         document.querySelectorAll(".id-btn").forEach((btn) => {
           const active = btn.dataset.id === state.identity;
@@ -460,7 +482,12 @@
           el.identityBanner.className =
             "rounded-lg px-2.5 py-2 text-[11px] leading-relaxed border border-sky-500/40 bg-sky-500/10 text-sky-200";
           el.identityBanner.textContent =
-            "僅港鐵半價，巴士／專線小巴收成人全費。";
+            "僅港鐵按官方學生站對站票價；巴士／專線小巴收成人原價。";
+        } else if (state.identity === "child") {
+          el.identityBanner.className =
+            "rounded-lg px-2.5 py-2 text-[11px] leading-relaxed border border-teal-500/40 bg-teal-500/10 text-teal-200";
+          el.identityBanner.textContent =
+            "港鐵按官方小童站對站票價；專營巴士按半價計算；專線小巴如無已核實 minibus_fares 紀錄則維持官方原價並標示未核實優惠。";
         } else {
           el.identityBanner.className = "hidden";
           el.identityBanner.textContent = "";
@@ -468,22 +495,10 @@
       }
 
       function updateMarkersAndSummary() {
-        if (originMarker) {
-          map.removeLayer(originMarker);
-          originMarker = null;
-        }
-        if (originCircle) {
-          map.removeLayer(originCircle);
-          originCircle = null;
-        }
-        if (destMarker) {
-          map.removeLayer(destMarker);
-          destMarker = null;
-        }
-        if (destCircle) {
-          map.removeLayer(destCircle);
-          destCircle = null;
-        }
+        if (originMarker) { map.removeLayer(originMarker); originMarker = null; }
+        if (originCircle) { map.removeLayer(originCircle); originCircle = null; }
+        if (destMarker) { map.removeLayer(destMarker); destMarker = null; }
+        if (destCircle) { map.removeLayer(destCircle); destCircle = null; }
 
         if (state.origin) {
           const { lat, lon, label } = state.origin;
@@ -563,13 +578,9 @@
         for (const base of SEARCH_ENDPOINTS) {
           try {
             const resp = await fetch(base + qs, { signal });
-            if (!resp.ok) {
-              throw new Error(`HTTP ${resp.status}`);
-            }
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const data = await resp.json();
-            if (Array.isArray(data)) {
-              return data;
-            }
+            if (Array.isArray(data)) return data;
             throw new Error("Invalid search response");
           } catch (err) {
             if (err && err.name === "AbortError") throw err;
@@ -671,52 +682,229 @@
         });
       }
 
-      // Pricing engine
-      function calcLegFare(baseFare, agency, identity) {
-        if (baseFare === null || baseFare === undefined || Number(baseFare) <= 0) {
+      // MTR station-to-station fare & graph routing
+      function lookupMtrFareEntry(srcId, dstId) {
+        const mtr = state.mtr;
+        if (!mtr || srcId === dstId) return null;
+        if (mtr.asym) {
+          const asymVal = mtr.asym[`${srcId}:${dstId}`];
+          if (Array.isArray(asymVal)) return asymVal;
+        }
+        const i = state.mtrIndexMap.get(srcId);
+        const j = state.mtrIndexMap.get(dstId);
+        if (i === undefined || j === undefined || i === j) return null;
+        const lo = Math.min(i, j);
+        const hi = Math.max(i, j);
+        const row = mtr.fares[lo];
+        return row ? row[hi - lo - 1] : null;
+      }
+
+      function lookupMtrFare(srcId, dstId, identity) {
+        const entry = lookupMtrFareEntry(srcId, dstId);
+        if (!entry || entry[0] === null || entry[0] === undefined || entry[0] <= 0) {
           return null;
         }
-        const f = Number(baseFare);
+        const [adt, std, chd, joy, pwd] = entry;
         switch (identity) {
           case "adult":
-            return roundToCents(f);
+            return roundToCents(adt);
           case "student":
-            return isMtrRail(agency) ? roundToTenCents(f * 0.5) : roundToCents(f);
+            return std !== null && std !== undefined
+              ? roundToCents(std)
+              : roundToTenCents(adt * 0.5);
           case "child":
-            return roundToTenCents(f * 0.5);
-          case "joyyou":
-          case "pwd":
-            return f <= 10 ? Math.min(f, 2.0) : roundToTenCents(f * 0.2);
+            return chd !== null && chd !== undefined
+              ? roundToCents(chd)
+              : roundToTenCents(adt * 0.5);
+          case "joyyou": {
+            const twoTier = adt <= 10 ? Math.min(adt, 2.0) : roundToTenCents(adt * 0.2);
+            return joy !== null && joy !== undefined && joy > twoTier
+              ? roundToCents(joy)
+              : twoTier;
+          }
+          case "pwd": {
+            const twoTier = adt <= 10 ? Math.min(adt, 2.0) : roundToTenCents(adt * 0.2);
+            return pwd !== null && pwd !== undefined && pwd > twoTier
+              ? roundToCents(pwd)
+              : twoTier;
+          }
           default:
-            return roundToCents(f);
+            return roundToCents(adt);
         }
       }
 
-      function matchVerifiedBbi(r1, r2) {
-        const list = (state.rules && state.rules.bbi_rules) || [];
-        for (const rule of list) {
-          if (!rule || rule.verified !== true || rule.discount === null || rule.discount === undefined) {
+      function runMtrDijkstra(srcId, stopAtDstId = null) {
+        const graph = (state.mtr && state.mtr.graph) || {};
+        // Small priority queue (<= 300 nodes in MTR network)
+        const dist = new Map(); // `${sid}|${line}` -> cost
+        const hops = new Map(); // `${sid}|${line}` -> station hops
+        const prev = new Map(); // key -> { prevKey, sid, line }
+        const startKey = `${srcId}|`;
+        dist.set(startKey, 0);
+        hops.set(startKey, 0);
+        const pq = [{ key: startKey, sid: srcId, line: "", cost: 0 }];
+        const visited = new Set();
+
+        const bestStopsByStation = new Map();
+        bestStopsByStation.set(srcId, 0);
+        let targetKey = null;
+
+        while (pq.length > 0) {
+          let minIdx = 0;
+          for (let k = 1; k < pq.length; k++) {
+            if (pq[k].cost < pq[minIdx].cost) minIdx = k;
+          }
+          const cur = pq.splice(minIdx, 1)[0];
+          if (visited.has(cur.key)) continue;
+          visited.add(cur.key);
+
+          const curHops = hops.get(cur.key) || 0;
+          if (!bestStopsByStation.has(cur.sid) || curHops < bestStopsByStation.get(cur.sid)) {
+            bestStopsByStation.set(cur.sid, curHops);
+          }
+
+          if (stopAtDstId !== null && cur.sid === stopAtDstId) {
+            targetKey = cur.key;
+            break;
+          }
+
+          const neighbors = graph[cur.sid] || [];
+          for (let n = 0; n < neighbors.length; n++) {
+            const [nbr, lineCode] = neighbors[n];
+            const nKey = `${nbr}|${lineCode}`;
+            if (visited.has(nKey)) continue;
+            const switchPenalty =
+              lineCode !== "WALK" && cur.line && cur.line !== "WALK" && cur.line !== lineCode
+                ? 2
+                : 0;
+            const nCost = cur.cost + 1 + switchPenalty;
+            const old = dist.get(nKey);
+            if (old === undefined || nCost < old) {
+              dist.set(nKey, nCost);
+              hops.set(nKey, curHops + 1);
+              prev.set(nKey, { prevKey: cur.key, sid: nbr, line: lineCode });
+              pq.push({ key: nKey, sid: nbr, line: lineCode, cost: nCost });
+            }
+          }
+        }
+
+        if (stopAtDstId === null) {
+          return bestStopsByStation;
+        }
+        if (!targetKey) return null;
+
+        const stationIds = [];
+        const edgeLines = [];
+        let k = targetKey;
+        while (k !== startKey) {
+          const info = prev.get(k);
+          stationIds.push(info.sid);
+          edgeLines.push(info.line);
+          k = info.prevKey;
+        }
+        stationIds.push(srcId);
+        stationIds.reverse();
+        edgeLines.reverse();
+
+        const lines = [];
+        const interchanges = [];
+        let lastRailLine = "";
+        for (let i = 0; i < edgeLines.length; i++) {
+          const lc = edgeLines[i];
+          if (lc === "WALK") continue;
+          if (!lines.length || lines[lines.length - 1] !== lc) {
+            lines.push(lc);
+          }
+          if (lastRailLine && lastRailLine !== lc) {
+            interchanges.push(stationIds[i]);
+          }
+          lastRailLine = lc;
+        }
+
+        return {
+          stationIds,
+          stopsCount: stationIds.length - 1,
+          lines,
+          interchanges,
+        };
+      }
+
+      function findMtrPath(srcId, dstId) {
+        const key = `${srcId}:${dstId}`;
+        if (state.mtrPathCache.has(key)) {
+          return state.mtrPathCache.get(key);
+        }
+        const path = runMtrDijkstra(srcId, dstId);
+        state.mtrPathCache.set(key, path);
+        return path;
+      }
+
+      function getMtrStationName(sid) {
+        const info = state.mtr && state.mtr.stations[sid];
+        if (!info) return sid;
+        return info[1] || info[2] || sid;
+      }
+
+      function getMtrLineLabel(code) {
+        return (state.mtr && state.mtr.line_names && state.mtr.line_names[code]) || code;
+      }
+
+      // Rules & fare pricing
+      function matchVerifiedMinibusFare(routeNum, identity) {
+        const list = (state.rules && state.rules.minibus_fares) || [];
+        for (const entry of list) {
+          if (
+            !entry ||
+            entry.verified !== true ||
+            entry.route === null ||
+            entry.route === undefined
+          ) {
             continue;
           }
-          const fromRouteMatch = !rule.from_routes?.length || rule.from_routes.includes(r1[0]);
-          const toRouteMatch = !rule.to_routes?.length || rule.to_routes.includes(r2[0]);
-          const fromAgMatch = !rule.from_agencies?.length || rule.from_agencies.includes(r1[1]);
-          const toAgMatch = !rule.to_agencies?.length || rule.to_agencies.includes(r2[1]);
-          if (fromRouteMatch && toRouteMatch && fromAgMatch && toAgMatch) {
-            return Number(rule.discount);
+          if (String(entry.route) === String(routeNum)) {
+            const val = entry.fares && entry.fares[identity];
+            if (typeof val === "number" && !Number.isNaN(val) && val >= 0) {
+              return roundToCents(val);
+            }
           }
         }
         return null;
       }
 
-      function matchVerifiedSection(r) {
+      function matchVerifiedSection(routeInfo) {
         const list = (state.rules && state.rules.two_way_section) || [];
         for (const rule of list) {
-          if (!rule || rule.verified !== true || rule.section_fare === null || rule.section_fare === undefined) {
+          if (
+            !rule ||
+            rule.verified !== true ||
+            rule.section_fare === null ||
+            rule.section_fare === undefined
+          ) {
             continue;
           }
-          if (Array.isArray(rule.routes) && rule.routes.includes(r[0])) {
+          if (Array.isArray(rule.routes) && rule.routes.includes(routeInfo[0])) {
             return Number(rule.section_fare);
+          }
+        }
+        return null;
+      }
+
+      function matchVerifiedBbi(leg1, leg2) {
+        const list = (state.rules && state.rules.bbi_rules) || [];
+        for (const rule of list) {
+          if (!rule || rule.verified !== true || rule.discount === null || rule.discount === undefined) {
+            continue;
+          }
+          const num1 = leg1.mode === "mtr" ? "MTR" : leg1.num;
+          const ag1 = leg1.mode === "mtr" ? "MTR" : leg1.agency;
+          const num2 = leg2.mode === "mtr" ? "MTR" : leg2.num;
+          const ag2 = leg2.mode === "mtr" ? "MTR" : leg2.agency;
+          const fromRouteMatch = !rule.from_routes?.length || rule.from_routes.includes(num1);
+          const toRouteMatch = !rule.to_routes?.length || rule.to_routes.includes(num2);
+          const fromAgMatch = !rule.from_agencies?.length || rule.from_agencies.includes(ag1);
+          const toAgMatch = !rule.to_agencies?.length || rule.to_agencies.includes(ag2);
+          if (fromRouteMatch && toRouteMatch && fromAgMatch && toAgMatch) {
+            return Number(rule.discount);
           }
         }
         return null;
@@ -726,85 +914,139 @@
         return (state.rules && state.rules.unverified_label) || DEFAULT_UNVERIFIED_LABEL;
       }
 
-      function priceCandidate(candidate) {
-        const identity = state.identity;
-        const { routes } = state.data;
+      function calcGtfsLegFare(routeInfo, identity) {
+        const routeNum = routeInfo[0];
+        const agency = routeInfo[1];
+        const secFare = matchVerifiedSection(routeInfo);
+        const base = secFare !== null ? secFare : routeInfo[3];
+        const gmb = isGmb(agency);
 
-        if (candidate.type === "direct") {
-          const r1 = routes[candidate.r1];
-          const verifiedSec = matchVerifiedSection(r1);
-          const base = verifiedSec !== null ? verifiedSec : r1[3];
-          const fare1 = calcLegFare(base, r1[1], identity);
-          const hasUnverified = verifiedSec === null;
+        if (gmb) {
+          const verifiedGmb = matchVerifiedMinibusFare(routeNum, identity);
+          if (verifiedGmb !== null) {
+            return { fare: verifiedGmb, gmbVerified: true, secVerified: secFare !== null, isGmb: true };
+          }
+        }
+
+        if (base === null || base === undefined || Number(base) <= 0) {
+          return { fare: null, gmbVerified: false, secVerified: secFare !== null, isGmb: gmb };
+        }
+
+        const f = Number(base);
+        let fare = null;
+        if (gmb) {
+          // No verified minibus_fares record: keep official base fare for adult/student/child
+          if (identity === "joyyou" || identity === "pwd") {
+            fare = f <= 10 ? Math.min(f, 2.0) : roundToTenCents(f * 0.2);
+          } else {
+            fare = roundToCents(f);
+          }
+          return { fare, gmbVerified: false, secVerified: secFare !== null, isGmb: true };
+        }
+
+        switch (identity) {
+          case "adult":
+          case "student":
+            fare = roundToCents(f);
+            break;
+          case "child":
+            fare = roundToTenCents(f * 0.5);
+            break;
+          case "joyyou":
+          case "pwd":
+            fare = f <= 10 ? Math.min(f, 2.0) : roundToTenCents(f * 0.2);
+            break;
+          default:
+            fare = roundToCents(f);
+        }
+        return { fare, gmbVerified: false, secVerified: secFare !== null, isGmb: false };
+      }
+
+      function priceJourney(leg1, leg2, transferWalkDist, totalStops, walkDist) {
+        if (!leg2) {
+          // Direct
+          if (leg1.mode === "mtr") {
+            return {
+              type: "direct",
+              leg1,
+              leg2: null,
+              transferWalkDist: 0,
+              totalStops,
+              walkDist,
+              totalFare: leg1.fare,
+              discountNote: null,
+              hasUnverified: false,
+            };
+          }
+          const hasUnverified = leg1.isGmb ? !leg1.gmbVerified : !leg1.secVerified;
           return {
-            ...candidate,
-            legFares: [fare1],
-            totalFare: fare1,
+            type: "direct",
+            leg1,
+            leg2: null,
+            transferWalkDist: 0,
+            totalStops,
+            walkDist,
+            totalFare: leg1.fare,
             discountNote: null,
             hasUnverified,
           };
         }
 
-        const r1 = routes[candidate.r1];
-        const r2 = routes[candidate.r2];
-        const sec1 = matchVerifiedSection(r1);
-        const sec2 = matchVerifiedSection(r2);
-        const f1 = calcLegFare(sec1 !== null ? sec1 : r1[3], r1[1], identity);
-        const f2 = calcLegFare(sec2 !== null ? sec2 : r2[3], r2[1], identity);
-
-        if (f1 === null || f2 === null) {
+        // 2-leg transfer
+        if (leg1.fare === null || leg2.fare === null) {
           return {
-            ...candidate,
-            legFares: [f1, f2],
+            type: "transfer",
+            leg1,
+            leg2,
+            transferWalkDist,
+            totalStops,
+            walkDist,
             totalFare: null,
             discountNote: null,
             hasUnverified: true,
           };
         }
 
-        let total = roundToCents(f1 + f2);
+        let total = roundToCents(leg1.fare + leg2.fare);
         let discountNote = null;
         let bbiVerified = false;
 
-        const verifiedBbi = matchVerifiedBbi(r1, r2);
+        const verifiedBbi = matchVerifiedBbi(leg1, leg2);
         if (verifiedBbi !== null) {
           total = roundToCents(Math.max(0, total - verifiedBbi));
           discountNote = `已套用核實轉乘優惠 -${formatMoney(verifiedBbi)}`;
           bbiVerified = true;
         } else {
           const mtrGmb =
-            (isMtrRail(r1[1]) && isGmb(r2[1])) || (isGmb(r1[1]) && isMtrRail(r2[1]));
-          const dVal = state.rules && typeof state.rules.mtr_gmb_discount === "number"
-            ? state.rules.mtr_gmb_discount
-            : 0;
+            (leg1.mode === "mtr" && leg2.mode === "gtfs" && leg2.isGmb) ||
+            (leg2.mode === "mtr" && leg1.mode === "gtfs" && leg1.isGmb);
+          const dVal =
+            state.rules && typeof state.rules.mtr_gmb_discount === "number"
+              ? state.rules.mtr_gmb_discount
+              : 0;
           if (mtrGmb && dVal > 0) {
             total = roundToCents(Math.max(0, total - dVal));
-            discountNote = `已套用港鐵／專線小巴轉乘 -${formatMoney(dVal)}`;
+            discountNote = `港鐵轉乘專線小巴 -${formatMoney(dVal)}`;
           }
         }
 
-        const hasUnverified = !bbiVerified || sec1 === null || sec2 === null;
+        const leg1Unverified =
+          leg1.mode === "gtfs" && (leg1.isGmb ? !leg1.gmbVerified : !leg1.secVerified);
+        const leg2Unverified =
+          leg2.mode === "gtfs" && (leg2.isGmb ? !leg2.gmbVerified : !leg2.secVerified);
+        const hasUnverified = !bbiVerified || leg1Unverified || leg2Unverified;
+
         return {
-          ...candidate,
-          legFares: [f1, f2],
+          type: "transfer",
+          leg1,
+          leg2,
+          transferWalkDist,
+          totalStops,
+          walkDist,
           totalFare: total,
           discountNote,
           hasUnverified,
         };
-      }
-
-      // Routing engine (450m, Direct + Same-Stop 1-Transfer)
-      function findNearbyStops(lat, lon) {
-        const { stops } = state.data;
-        const list = [];
-        for (const [sid, info] of Object.entries(stops)) {
-          if (!state.stopToRoutes.has(sid)) continue;
-          const d = haversineMeters(lat, lon, info[1], info[2]);
-          if (d <= RADIUS_M) {
-            list.push({ id: sid, dist: d });
-          }
-        }
-        return list;
       }
 
       function comparePriced(a, b) {
@@ -816,28 +1058,82 @@
         const aLegs = a.type === "direct" ? 1 : 2;
         const bLegs = b.type === "direct" ? 1 : 2;
         if (aLegs !== bLegs) return aLegs - bLegs;
+        if (a.transferWalkDist !== b.transferWalkDist) {
+          return a.transferWalkDist - b.transferWalkDist;
+        }
         return a.walkDist - b.walkDist;
       }
 
-      function computeRoutes() {
-        const { routes } = state.data;
-        const originNearby = findNearbyStops(state.origin.lat, state.origin.lon);
-        const destNearby = findNearbyStops(state.dest.lat, state.dest.lon);
+      // Nearby lookups
+      function findNearbyGtfsStops(lat, lon) {
+        const { stops } = state.data;
+        const list = [];
+        for (const [sid, info] of Object.entries(stops)) {
+          if (!state.stopToRoutes.has(sid)) continue;
+          const d = haversineMeters(lat, lon, info[1], info[2]);
+          if (d <= RADIUS_M) {
+            list.push({ id: sid, dist: d, lat: info[1], lon: info[2] });
+          }
+        }
+        return list;
+      }
 
-        if (!originNearby.length || !destNearby.length) {
-          return {
-            originStops: originNearby.length,
-            destStops: destNearby.length,
-            results: [],
-          };
+      function findNearbyMtrStations(lat, lon) {
+        if (!state.mtr || !state.mtr.stations) return [];
+        const list = [];
+        for (const [sid, info] of Object.entries(state.mtr.stations)) {
+          const d = haversineMeters(lat, lon, info[3], info[4]);
+          if (d <= RADIUS_M) {
+            list.push({ id: sid, dist: d, lat: info[3], lon: info[4] });
+          }
+        }
+        list.sort((a, b) => a.dist - b.dist);
+        return list;
+      }
+
+      function capLegCands(list, maxLen, walkKey) {
+        if (list.length <= maxLen) return list;
+        list.sort((a, b) => {
+          const am = a.fare === null || a.fare === undefined;
+          const bm = b.fare === null || b.fare === undefined;
+          if (am !== bm) return am ? 1 : -1;
+          if (!am && a.fare !== b.fare) return a.fare - b.fare;
+          if (a.stops !== b.stops) return a.stops - b.stops;
+          return a[walkKey] - b[walkKey];
+        });
+        return list.slice(0, maxLen);
+      }
+
+      function computeRoutes() {
+        const { stops, routes } = state.data;
+        const mtrStations = (state.mtr && state.mtr.stations) || {};
+        const identity = state.identity;
+        const maxWalk = state.maxTransferWalkM;
+
+        const originGtfs = findNearbyGtfsStops(state.origin.lat, state.origin.lon);
+        const destGtfs = findNearbyGtfsStops(state.dest.lat, state.dest.lon);
+        const originMtr = findNearbyMtrStations(state.origin.lat, state.origin.lon);
+        const destMtr = findNearbyMtrStations(state.dest.lat, state.dest.lon);
+
+        const originCount = originGtfs.length + originMtr.length;
+        const destCount = destGtfs.length + destMtr.length;
+        if (!originCount || !destCount) {
+          return { originCount, destCount, results: [] };
         }
 
-        const originDistMap = new Map(originNearby.map((s) => [s.id, s.dist]));
-        const destDistMap = new Map(destNearby.map((s) => [s.id, s.dist]));
+        // Precompute MTR stop counts from each origin/dest station
+        const mtrFromOriginTrees = new Map();
+        for (const om of originMtr) {
+          mtrFromOriginTrees.set(om.id, runMtrDijkstra(om.id, null));
+        }
+        const mtrToDestTrees = new Map();
+        for (const dm of destMtr) {
+          mtrToDestTrees.set(dm.id, runMtrDijkstra(dm.id, null));
+        }
 
-        // Map routeId -> best origin board index (lowest index, then shortest walk)
+        // Map GTFS origin routes -> best boarding index
         const originRouteBoard = new Map();
-        for (const s of originNearby) {
+        for (const s of originGtfs) {
           const refs = state.stopToRoutes.get(s.id) || [];
           for (const [rid, idx] of refs) {
             const prev = originRouteBoard.get(rid);
@@ -847,9 +1143,9 @@
           }
         }
 
-        // Map routeId -> best dest alight index (highest index? For direct we want minimal j-i; store all nearby dest indices per route)
+        // Map GTFS dest routes -> all nearby alights
         const destRouteAlights = new Map();
-        for (const s of destNearby) {
+        for (const s of destGtfs) {
           const refs = state.stopToRoutes.get(s.id) || [];
           for (const [rid, idx] of refs) {
             let arr = destRouteAlights.get(rid);
@@ -861,15 +1157,16 @@
           }
         }
 
-        // 1. Direct routes
         const directResults = [];
-        for (const [rid, origRefs] of originRouteBoard.entries()) {
+
+        // 1. Direct GTFS
+        for (const [rid] of originRouteBoard.entries()) {
           const dArr = destRouteAlights.get(rid);
           if (!dArr) continue;
-          const stopIds = routes[rid][4];
-          // Check all nearby origin stops on this route for best (i < j) pair
+          const rInfo = routes[rid];
+          const priced = calcGtfsLegFare(rInfo, identity);
           let best = null;
-          for (const s of originNearby) {
+          for (const s of originGtfs) {
             const refs = state.stopToRoutes.get(s.id) || [];
             for (const [r2, i] of refs) {
               if (r2 !== rid) continue;
@@ -879,88 +1176,179 @@
                 const walk = s.dist + d.dist;
                 if (
                   !best ||
-                  stopsCnt < best.totalStops ||
-                  (stopsCnt === best.totalStops && walk < best.walkDist)
+                  stopsCnt < best.stops ||
+                  (stopsCnt === best.stops && walk < best.walk)
                 ) {
-                  best = {
-                    type: "direct",
-                    r1: rid,
-                    i1: i,
-                    j1: d.idx,
-                    b1: s.id,
-                    a1: d.stopId,
-                    totalStops: stopsCnt,
-                    walkDist: walk,
-                  };
+                  best = { i, j: d.idx, b: s.id, a: d.stopId, stops: stopsCnt, walk };
                 }
               }
             }
           }
-          if (best && stopIds.length) {
-            directResults.push(priceCandidate(best));
+          if (best) {
+            const leg1 = {
+              mode: "gtfs",
+              rid,
+              i: best.i,
+              j: best.j,
+              b: best.b,
+              a: best.a,
+              stops: best.stops,
+              num: rInfo[0],
+              agency: rInfo[1],
+              fare: priced.fare,
+              gmbVerified: priced.gmbVerified,
+              secVerified: priced.secVerified,
+              isGmb: priced.isGmb,
+            };
+            directResults.push(priceJourney(leg1, null, 0, best.stops, best.walk));
           }
         }
 
-        // 2. Same-stop 1-Transfer
-        // Collect leg1 candidates reaching each transfer stopId
-        const leg1ByStop = new Map(); // stopId -> Array<{ rid, i1, tIdx, b1, legStops, walk1, leg1Fare }>
+        // 2. Direct MTR
+        for (const om of originMtr) {
+          const tree = mtrFromOriginTrees.get(om.id);
+          for (const dm of destMtr) {
+            if (om.id === dm.id) continue;
+            const stopsCnt = tree.get(dm.id);
+            if (stopsCnt === undefined) continue;
+            const fare = lookupMtrFare(om.id, dm.id, identity);
+            const leg1 = {
+              mode: "mtr",
+              src: om.id,
+              dst: dm.id,
+              stops: stopsCnt,
+              num: "港鐵",
+              agency: "MTR",
+              fare,
+              path: null,
+            };
+            directResults.push(priceJourney(leg1, null, 0, stopsCnt, om.dist + dm.dist));
+          }
+        }
+
+        // 3 & 4. Transfers via Spatial Grid (GTFS->GTFS, GTFS->MTR, MTR->GTFS)
+        const leg1Nodes = new Map(); // nodeKey -> { key, mode, id, lat, lon, cands }
+        const ensureLeg1Node = (mode, id, lat, lon) => {
+          const key = (mode === "mtr" ? "M:" : "G:") + id;
+          let node = leg1Nodes.get(key);
+          if (!node) {
+            node = { key, mode, id, lat, lon, cands: [] };
+            leg1Nodes.set(key, node);
+          }
+          return node;
+        };
+
+        // Populate GTFS leg1 candidates
         for (const [rid, board] of originRouteBoard.entries()) {
-          const route = routes[rid];
-          const stopIds = route[4];
-          const leg1Fare = calcLegFare(route[3], route[1], state.identity);
+          const rInfo = routes[rid];
+          const stopIds = rInfo[4];
+          const priced = calcGtfsLegFare(rInfo, identity);
+          const routeKey = `${rInfo[0]}|${rInfo[1]}`;
           for (let tIdx = board.idx + 1; tIdx < stopIds.length; tIdx++) {
             const tStopId = stopIds[tIdx];
-            if (originDistMap.has(tStopId) && destDistMap.has(tStopId)) continue;
-            let list = leg1ByStop.get(tStopId);
-            if (!list) {
-              list = [];
-              leg1ByStop.set(tStopId, list);
-            }
-            list.push({
+            if (tStopId === board.stopId) continue;
+            const sInfo = stops[tStopId];
+            if (!sInfo) continue;
+            const node = ensureLeg1Node("gtfs", tStopId, sInfo[1], sInfo[2]);
+            node.cands.push({
+              mode: "gtfs",
               rid,
-              i1: board.idx,
-              tIdx,
-              b1: board.stopId,
-              legStops: tIdx - board.idx,
+              pairId: `G:${rid}`,
+              routeKey,
+              i: board.idx,
+              j: tIdx,
+              b: board.stopId,
+              a: tStopId,
+              stops: tIdx - board.idx,
               walk1: board.dist,
-              leg1Fare,
-              routeKey: `${route[0]}|${route[1]}`,
+              num: rInfo[0],
+              agency: rInfo[1],
+              fare: priced.fare,
+              gmbVerified: priced.gmbVerified,
+              secVerified: priced.secVerified,
+              isGmb: priced.isGmb,
             });
           }
         }
 
-        // Cap per-stop leg1 list to top MAX_LEG1_PER_STOP cheapest/shortest distinct routes
-        for (const [tStopId, list] of leg1ByStop.entries()) {
-          if (list.length > MAX_LEG1_PER_STOP) {
-            list.sort((a, b) => {
-              const am = a.leg1Fare === null;
-              const bm = b.leg1Fare === null;
-              if (am !== bm) return am ? 1 : -1;
-              if (!am && a.leg1Fare !== b.leg1Fare) return a.leg1Fare - b.leg1Fare;
-              if (a.legStops !== b.legStops) return a.legStops - b.legStops;
-              return a.walk1 - b.walk1;
-            });
-            leg1ByStop.set(tStopId, list.slice(0, MAX_LEG1_PER_STOP));
+        // Populate MTR leg1 candidates (ONLY if walking transfers enabled, or exact MTR node won't match GTFS)
+        if (maxWalk > 0 && originMtr.length > 0) {
+          for (const [m2, mInfo] of Object.entries(mtrStations)) {
+            let bestOm = null;
+            for (const om of originMtr) {
+              if (om.id === m2) continue;
+              const tree = mtrFromOriginTrees.get(om.id);
+              const stopsCnt = tree.get(m2);
+              if (stopsCnt === undefined) continue;
+              const fare = lookupMtrFare(om.id, m2, identity);
+              const cand = {
+                mode: "mtr",
+                src: om.id,
+                dst: m2,
+                pairId: `M:${om.id}-${m2}`,
+                stops: stopsCnt,
+                walk1: om.dist,
+                num: "港鐵",
+                agency: "MTR",
+                fare,
+                path: null,
+              };
+              if (
+                !bestOm ||
+                (cand.fare !== null && (bestOm.fare === null || cand.fare < bestOm.fare)) ||
+                (cand.fare === bestOm.fare && cand.stops < bestOm.stops) ||
+                (cand.fare === bestOm.fare && cand.stops === bestOm.stops && cand.walk1 < bestOm.walk1)
+              ) {
+                bestOm = cand;
+              }
+            }
+            if (bestOm) {
+              const node = ensureLeg1Node("mtr", m2, mInfo[3], mInfo[4]);
+              node.cands.push(bestOm);
+            }
           }
         }
 
-        // Match against leg2 routes reaching destination from same tStopId
-        const bestPair = new Map(); // `${r1}>>${r2}` -> priced candidate
+        // Cap leg1 candidates per node & index into spatial grid
+        const grid = new Map();
+        for (const node of leg1Nodes.values()) {
+          node.cands = capLegCands(node.cands, MAX_LEG1_PER_STOP, "walk1");
+          const gx = Math.floor(node.lat / CELL_LAT);
+          const gy = Math.floor(node.lon / CELL_LON);
+          const cellKey = `${gx},${gy}`;
+          let cell = grid.get(cellKey);
+          if (!cell) {
+            cell = [];
+            grid.set(cellKey, cell);
+          }
+          cell.push(node);
+        }
+
+        // Populate leg2 nodes
+        const leg2Nodes = new Map();
+        const ensureLeg2Node = (mode, id, lat, lon) => {
+          const key = (mode === "mtr" ? "M:" : "G:") + id;
+          let node = leg2Nodes.get(key);
+          if (!node) {
+            node = { key, mode, id, lat, lon, cands: [] };
+            leg2Nodes.set(key, node);
+          }
+          return node;
+        };
+
         for (const [r2, dArr] of destRouteAlights.entries()) {
-          const route2 = routes[r2];
-          const stopIds2 = route2[4];
-          const route2Key = `${route2[0]}|${route2[1]}`;
-          // Best alight per route2 is highest index for reaching further stops, but for fewest stops pick smallest j > tIdx
+          const rInfo2 = routes[r2];
+          const stopIds2 = rInfo2[4];
+          const priced2 = calcGtfsLegFare(rInfo2, identity);
+          const routeKey2 = `${rInfo2[0]}|${rInfo2[1]}`;
           let maxDestIdx = -1;
           for (const d of dArr) {
             if (d.idx > maxDestIdx) maxDestIdx = d.idx;
           }
           for (let tIdx2 = 0; tIdx2 < maxDestIdx; tIdx2++) {
             const tStopId = stopIds2[tIdx2];
-            const leg1List = leg1ByStop.get(tStopId);
-            if (!leg1List) continue;
-
-            // Find closest dest alight strictly after tIdx2
+            const sInfo = stops[tStopId];
+            if (!sInfo) continue;
             let bestDest = null;
             for (const d of dArr) {
               if (d.idx <= tIdx2) continue;
@@ -974,29 +1362,118 @@
               }
             }
             if (!bestDest) continue;
+            const node = ensureLeg2Node("gtfs", tStopId, sInfo[1], sInfo[2]);
+            node.cands.push({
+              mode: "gtfs",
+              rid: r2,
+              pairId: `G:${r2}`,
+              routeKey: routeKey2,
+              i: tIdx2,
+              j: bestDest.j2,
+              b: tStopId,
+              a: bestDest.a2,
+              stops: bestDest.stops2,
+              walk2: bestDest.dist,
+              num: rInfo2[0],
+              agency: rInfo2[1],
+              fare: priced2.fare,
+              gmbVerified: priced2.gmbVerified,
+              secVerified: priced2.secVerified,
+              isGmb: priced2.isGmb,
+            });
+          }
+        }
 
-            for (const l1 of leg1List) {
-              if (l1.rid === r2 || l1.routeKey === route2Key) continue;
-              const pairKey = `${l1.rid}>>${r2}`;
-              const cand = priceCandidate({
-                type: "transfer",
-                r1: l1.rid,
-                i1: l1.i1,
-                j1: l1.tIdx,
-                b1: l1.b1,
-                a1: tStopId,
-                r2,
-                i2: tIdx2,
-                j2: bestDest.j2,
-                b2: tStopId,
-                a2: bestDest.a2,
-                transferStop: tStopId,
-                totalStops: l1.legStops + bestDest.stops2,
-                walkDist: l1.walk1 + bestDest.dist,
-              });
-              const prev = bestPair.get(pairKey);
-              if (!prev || comparePriced(cand, prev) < 0) {
-                bestPair.set(pairKey, cand);
+        if (maxWalk > 0 && destMtr.length > 0) {
+          for (const [m1, mInfo] of Object.entries(mtrStations)) {
+            let bestDm = null;
+            for (const dm of destMtr) {
+              if (m1 === dm.id) continue;
+              const tree = mtrToDestTrees.get(dm.id);
+              const stopsCnt = tree.get(m1);
+              if (stopsCnt === undefined) continue;
+              const fare = lookupMtrFare(m1, dm.id, identity);
+              const cand = {
+                mode: "mtr",
+                src: m1,
+                dst: dm.id,
+                pairId: `M:${m1}-${dm.id}`,
+                stops: stopsCnt,
+                walk2: dm.dist,
+                num: "港鐵",
+                agency: "MTR",
+                fare,
+                path: null,
+              };
+              if (
+                !bestDm ||
+                (cand.fare !== null && (bestDm.fare === null || cand.fare < bestDm.fare)) ||
+                (cand.fare === bestDm.fare && cand.stops < bestDm.stops) ||
+                (cand.fare === bestDm.fare && cand.stops === bestDm.stops && cand.walk2 < bestDm.walk2)
+              ) {
+                bestDm = cand;
+              }
+            }
+            if (bestDm) {
+              const node = ensureLeg2Node("mtr", m1, mInfo[3], mInfo[4]);
+              node.cands.push(bestDm);
+            }
+          }
+        }
+
+        const bestPair = new Map();
+        const searchRange = maxWalk > 0 ? Math.ceil(maxWalk / 400) : 0;
+
+        for (const n2 of leg2Nodes.values()) {
+          n2.cands = capLegCands(n2.cands, MAX_LEG2_PER_STOP, "walk2");
+
+          let matchedN1 = [];
+          if (maxWalk === 0) {
+            const exact = leg1Nodes.get(n2.key);
+            if (exact) matchedN1.push({ node: exact, tWalk: 0 });
+          } else {
+            const gx = Math.floor(n2.lat / CELL_LAT);
+            const gy = Math.floor(n2.lon / CELL_LON);
+            for (let dx = -searchRange; dx <= searchRange; dx++) {
+              for (let dy = -searchRange; dy <= searchRange; dy++) {
+                const cell = grid.get(`${gx + dx},${gy + dy}`);
+                if (!cell) continue;
+                for (let c = 0; c < cell.length; c++) {
+                  const n1 = cell[c];
+                  const tWalk =
+                    n1.key === n2.key
+                      ? 0
+                      : haversineMeters(n1.lat, n1.lon, n2.lat, n2.lon);
+                  if (tWalk <= maxWalk) {
+                    matchedN1.push({ node: n1, tWalk });
+                  }
+                }
+              }
+            }
+          }
+
+          for (let m = 0; m < matchedN1.length; m++) {
+            const { node: n1, tWalk } = matchedN1[m];
+            for (let a = 0; a < n1.cands.length; a++) {
+              const l1 = n1.cands[a];
+              for (let b = 0; b < n2.cands.length; b++) {
+                const l2 = n2.cands[b];
+                if (l1.mode === "mtr" && l2.mode === "mtr") continue;
+                if (
+                  l1.mode === "gtfs" &&
+                  l2.mode === "gtfs" &&
+                  (l1.rid === l2.rid || l1.routeKey === l2.routeKey)
+                ) {
+                  continue;
+                }
+                const pairKey = `${l1.pairId}>>${l2.pairId}`;
+                const totalStops = l1.stops + l2.stops;
+                const walkDist = l1.walk1 + tWalk + l2.walk2;
+                const cand = priceJourney(l1, l2, tWalk, totalStops, walkDist);
+                const prev = bestPair.get(pairKey);
+                if (!prev || comparePriced(cand, prev) < 0) {
+                  bestPair.set(pairKey, cand);
+                }
               }
             }
           }
@@ -1004,11 +1481,44 @@
 
         const merged = directResults.concat(Array.from(bestPair.values()));
         merged.sort(comparePriced);
-        return {
-          originStops: originNearby.length,
-          destStops: destNearby.length,
-          results: merged,
-        };
+
+        // Lazily populate MTR path details for display slice
+        const limit = Math.min(merged.length, MAX_RESULTS_DISPLAY);
+        for (let i = 0; i < limit; i++) {
+          const item = merged[i];
+          if (item.leg1.mode === "mtr" && !item.leg1.path) {
+            item.leg1.path = findMtrPath(item.leg1.src, item.leg1.dst);
+          }
+          if (item.leg2 && item.leg2.mode === "mtr" && !item.leg2.path) {
+            item.leg2.path = findMtrPath(item.leg2.src, item.leg2.dst);
+          }
+        }
+
+        return { originCount, destCount, results: merged };
+      }
+
+      function renderLegBadge(leg, isSecond) {
+        if (leg.mode === "mtr") {
+          const path = leg.path || findMtrPath(leg.src, leg.dst);
+          const lineStr =
+            path && path.lines.length
+              ? path.lines.map(getMtrLineLabel).join(" → ")
+              : "";
+          return `<span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-500/40 text-[11px] font-semibold">港鐵</span>${lineStr ? `<span class="text-[10px] text-purple-300/90">${escapeHtml(lineStr)}</span>` : ""}`;
+        }
+        const cls = isSecond
+          ? "bg-amber-500/20 text-amber-200 border-amber-500/30"
+          : "bg-cyan-500/20 text-cyan-200 border-cyan-500/30";
+        return `<span class="px-1.5 py-0.5 rounded ${cls} border text-[11px] font-mono font-semibold">${escapeHtml(leg.num)}</span><span class="text-[10px] text-slate-400">${escapeHtml(leg.agency)}</span>`;
+      }
+
+      function getLegStopName(leg, end) {
+        if (leg.mode === "mtr") {
+          return getMtrStationName(end === "start" ? leg.src : leg.dst);
+        }
+        const sid = end === "start" ? leg.b : leg.a;
+        const stops = state.data.stops;
+        return (stops[sid] && stops[sid][0]) || sid;
       }
 
       function renderResults() {
@@ -1020,7 +1530,7 @@
         if (!list.length) {
           el.resultsCount.textContent = "0 個方案";
           el.resultsList.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
-            起終點 450 米內未找到直達或同站轉乘 1 次路線。
+            起終點 450 米內未找到直達或 ${state.maxTransferWalkM > 0 ? `${Math.round(state.maxTransferWalkM / WALK_SPEED_M_PER_MIN)} 分鐘步行` : "同站"}轉乘 1 次路線。
           </div>`;
           return;
         }
@@ -1031,51 +1541,61 @@
             ? `顯示最平首 ${shown.length} / 共 ${list.length} 個方案`
             : `共 ${list.length} 個方案`;
 
-        const { stops, routes } = state.data;
         const unverifiedLabel = getUnverifiedLabel();
 
         el.resultsList.innerHTML = shown
           .map((item, idx) => {
             const active = idx === state.selectedIdx;
-            const r1 = routes[item.r1];
-            const b1Name = (stops[item.b1] && stops[item.b1][0]) || item.b1;
-            const a1Name = (stops[item.a1] && stops[item.a1][0]) || item.a1;
             const borderCls = active
               ? "border-cyan-400 bg-cyan-950/30 ring-1 ring-cyan-400/40"
               : "border-slate-800 bg-slate-950/65 hover:border-slate-600";
-
             const fareStr = formatMoney(item.totalFare);
-            const fareCls = item.totalFare === null ? "text-slate-400 text-xs" : "text-cyan-300 text-base font-bold font-mono";
+            const fareCls =
+              item.totalFare === null
+                ? "text-slate-400 text-xs"
+                : "text-cyan-300 text-base font-bold font-mono";
 
             let bodyHtml = "";
             if (item.type === "direct") {
+              const sName = getLegStopName(item.leg1, "start");
+              const eName = getLegStopName(item.leg1, "end");
+              const mtrTag =
+                item.leg1.mode === "mtr"
+                  ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-200 border border-purple-500/30">站對站票價</span>`
+                  : "";
               bodyHtml = `
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-500/30 text-[11px] font-mono font-semibold">${escapeHtml(r1[0])}</span>
-                  <span class="text-[11px] text-slate-400">${escapeHtml(r1[1])}</span>
+                  ${renderLegBadge(item.leg1, false)}
                   <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">直達</span>
+                  ${mtrTag}
                 </div>
                 <div class="text-[11px] text-slate-300 mt-1.5 leading-snug">
-                  <span class="text-slate-400">上：</span>${escapeHtml(b1Name)}<br />
-                  <span class="text-slate-400">落：</span>${escapeHtml(a1Name)}
+                  <span class="text-slate-400">上：</span>${escapeHtml(sName)}<br />
+                  <span class="text-slate-400">落：</span>${escapeHtml(eName)}
                 </div>
               `;
             } else {
-              const r2 = routes[item.r2];
-              const a2Name = (stops[item.a2] && stops[item.a2][0]) || item.a2;
+              const b1 = getLegStopName(item.leg1, "start");
+              const a1 = getLegStopName(item.leg1, "end");
+              const b2 = getLegStopName(item.leg2, "start");
+              const a2 = getLegStopName(item.leg2, "end");
+              const isWalkXfer = item.transferWalkDist > 0;
+              const walkMins = (item.transferWalkDist / WALK_SPEED_M_PER_MIN).toFixed(1);
+              const xferHtml = isWalkXfer
+                ? `<span class="text-purple-300">落：</span>${escapeHtml(a1)} → <span class="text-purple-200">步行轉乘約 ${walkMins} 分鐘 (${Math.round(item.transferWalkDist)} m)</span> → ${escapeHtml(b2)}`
+                : `<span class="text-amber-300">同站轉乘：</span>${escapeHtml(a1)}`;
+
               bodyHtml = `
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-500/30 text-[11px] font-mono font-semibold">${escapeHtml(r1[0])}</span>
-                  <span class="text-[10px] text-slate-500">${escapeHtml(r1[1])}</span>
+                  ${renderLegBadge(item.leg1, false)}
                   <span class="text-slate-500 text-xs">→</span>
-                  <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/30 text-[11px] font-mono font-semibold">${escapeHtml(r2[0])}</span>
-                  <span class="text-[10px] text-slate-500">${escapeHtml(r2[1])}</span>
-                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">轉 1 次</span>
+                  ${renderLegBadge(item.leg2, true)}
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">${isWalkXfer ? "步行轉 1 次" : "同站轉 1 次"}</span>
                 </div>
                 <div class="text-[11px] text-slate-300 mt-1.5 leading-snug">
-                  <span class="text-slate-400">上：</span>${escapeHtml(b1Name)} <span class="text-slate-500">(${formatMoney(item.legFares[0])})</span><br />
-                  <span class="text-amber-300">轉：</span>${escapeHtml(a1Name)}<br />
-                  <span class="text-slate-400">落：</span>${escapeHtml(a2Name)} <span class="text-slate-500">(${formatMoney(item.legFares[1])})</span>
+                  <span class="text-slate-400">上：</span>${escapeHtml(b1)} <span class="text-slate-500">(${formatMoney(item.leg1.fare)})</span><br />
+                  ${xferHtml}<br />
+                  <span class="text-slate-400">落：</span>${escapeHtml(a2)} <span class="text-slate-500">(${formatMoney(item.leg2.fare)})</span>
                 </div>
               `;
             }
@@ -1083,7 +1603,7 @@
             const notesHtml = `
               <div class="mt-2 flex flex-wrap items-center gap-1.5">
                 <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${item.totalStops} 站</span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">步行 ${Math.round(item.walkDist)} m</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">總步行 ${Math.round(item.walkDist)} m</span>
                 ${item.discountNote ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">${escapeHtml(item.discountNote)}</span>` : ""}
                 ${item.hasUnverified ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-200 border border-amber-500/30">${escapeHtml(unverifiedLabel)}</span>` : ""}
               </div>
@@ -1092,7 +1612,7 @@
             return `<button type="button" data-idx="${idx}" class="result-card w-full text-left rounded-xl border p-3 transition ${borderCls}">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0 flex-1">${bodyHtml}</div>
-                <div class="text-right shrink-0">${fareCls.includes("text-base") ? `<div class="${fareCls}">${fareStr}</div>` : `<div class="${fareCls}">${fareStr}</div>`}</div>
+                <div class="text-right shrink-0"><div class="${fareCls}">${fareStr}</div></div>
               </div>
               ${notesHtml}
             </button>`;
@@ -1101,8 +1621,7 @@
 
         el.resultsList.querySelectorAll(".result-card").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const idx = Number(btn.dataset.idx);
-            selectResult(idx);
+            selectResult(Number(btn.dataset.idx));
           });
         });
       }
@@ -1118,15 +1637,45 @@
       function drawRouteOnMap(item) {
         routeLayerGroup.clearLayers();
         const { stops, routes } = state.data;
+        const mtrStations = (state.mtr && state.mtr.stations) || {};
         const boundsPts = [
           [state.origin.lat, state.origin.lon],
           [state.dest.lat, state.dest.lon],
         ];
 
-        const drawLeg = (routeKey, iStart, iEnd, color, legLabel) => {
-          const r = routes[routeKey];
-          const seq = r[4].slice(iStart, iEnd + 1);
+        const drawLeg = (leg, defaultColor, legLabel) => {
           const latlngs = [];
+          if (leg.mode === "mtr") {
+            const path = leg.path || findMtrPath(leg.src, leg.dst);
+            const seq = path ? path.stationIds : [leg.src, leg.dst];
+            seq.forEach((sid, k) => {
+              const info = mtrStations[sid];
+              if (!info) return;
+              latlngs.push([info[3], info[4]]);
+              boundsPts.push([info[3], info[4]]);
+              const isEnd = k === 0 || k === seq.length - 1;
+              L.circleMarker([info[3], info[4]], {
+                radius: isEnd ? 6.5 : 3.5,
+                color: "#0f172a",
+                weight: isEnd ? 2 : 1,
+                fillColor: "#a855f7",
+                fillOpacity: 1,
+              })
+                .bindPopup(`<b>${escapeHtml(legLabel)} 港鐵</b><br>${escapeHtml(info[1] || info[2])}`)
+                .addTo(routeLayerGroup);
+            });
+            if (latlngs.length >= 2) {
+              L.polyline(latlngs, {
+                color: "#a855f7",
+                weight: 5,
+                opacity: 0.92,
+              }).addTo(routeLayerGroup);
+            }
+            return latlngs;
+          }
+
+          const r = routes[leg.rid];
+          const seq = r[4].slice(leg.i, leg.j + 1);
           seq.forEach((sid, k) => {
             const s = stops[sid];
             if (!s) return;
@@ -1137,7 +1686,7 @@
               radius: isEnd ? 6 : 3.5,
               color: "#0f172a",
               weight: isEnd ? 2 : 1,
-              fillColor: color,
+              fillColor: defaultColor,
               fillOpacity: 1,
             })
               .bindPopup(`<b>${escapeHtml(legLabel)} ${escapeHtml(r[0])}</b><br>${escapeHtml(s[0])}`)
@@ -1145,7 +1694,7 @@
           });
           if (latlngs.length >= 2) {
             L.polyline(latlngs, {
-              color,
+              color: defaultColor,
               weight: 4.5,
               opacity: 0.9,
             }).addTo(routeLayerGroup);
@@ -1153,7 +1702,7 @@
           return latlngs;
         };
 
-        const ll1 = drawLeg(item.r1, item.i1, item.j1, "#22d3ee", "第 1 程");
+        const ll1 = drawLeg(item.leg1, "#22d3ee", "第 1 程");
         if (ll1.length) {
           L.polyline(
             [[state.origin.lat, state.origin.lon], ll1[0]],
@@ -1169,7 +1718,18 @@
             ).addTo(routeLayerGroup);
           }
         } else {
-          const ll2 = drawLeg(item.r2, item.i2, item.j2, "#f59e0b", "第 2 程");
+          const ll2 = drawLeg(item.leg2, "#f59e0b", "第 2 程");
+          if (item.transferWalkDist > 0 && ll1.length && ll2.length) {
+            const walkMins = (item.transferWalkDist / WALK_SPEED_M_PER_MIN).toFixed(1);
+            L.polyline([ll1[ll1.length - 1], ll2[0]], {
+              color: "#c084fc",
+              weight: 3,
+              dashArray: "6 6",
+              opacity: 0.95,
+            })
+              .bindPopup(`<b>步行轉乘</b><br>約 ${walkMins} 分鐘 (${Math.round(item.transferWalkDist)} m)`)
+              .addTo(routeLayerGroup);
+          }
           if (ll2.length) {
             L.polyline(
               [ll2[ll2.length - 1], [state.dest.lat, state.dest.lon]],
@@ -1184,16 +1744,16 @@
       }
 
       function calculateAndRender() {
-        if (!state.data || !state.origin || !state.dest) {
+        if (!state.data || !state.mtr || !state.origin || !state.dest) {
           state.results = [];
           renderResults();
           return;
         }
-        const { originStops, destStops, results } = computeRoutes();
+        const { originCount, destCount, results } = computeRoutes();
         state.results = results;
-        if (!originStops || !destStops) {
+        if (!originCount || !destCount) {
           setStatusMessage(
-            `附近 450 米車站：起點 ${originStops} 個／終點 ${destStops} 個（需各至少 1 個）。`
+            `附近 450 米車站／港鐵站：起點 ${originCount} 個／終點 ${destCount} 個（需各至少 1 個）。`
           );
         } else {
           setStatusMessage("");
@@ -1270,7 +1830,18 @@
           btn.addEventListener("click", () => {
             state.identity = btn.dataset.id;
             updateIdentityUI();
-            if (state.data && state.origin && state.dest) {
+            if (state.data && state.mtr && state.origin && state.dest) {
+              state.selectedIdx = -1;
+              calculateAndRender();
+            }
+          });
+        });
+
+        document.querySelectorAll(".walk-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.maxTransferWalkM = Number(btn.dataset.walk);
+            updateWalkLimitUI();
+            if (state.data && state.mtr && state.origin && state.dest) {
               state.selectedIdx = -1;
               calculateAndRender();
             }
@@ -1283,25 +1854,38 @@
 
       async function init() {
         updatePinModeUI();
+        updateWalkLimitUI();
         updateIdentityUI();
         bindControls();
 
         try {
-          const [dataResp, rulesResp] = await Promise.all([
+          const [dataResp, mtrResp, rulesResp] = await Promise.all([
             fetch("./data.json"),
+            fetch("./mtr_fares.json"),
             fetch("./rules.json"),
           ]);
           if (!dataResp.ok) throw new Error(`無法讀取 data.json (HTTP ${dataResp.status})`);
+          if (!mtrResp.ok) throw new Error(`無法讀取 mtr_fares.json (HTTP ${mtrResp.status})`);
           if (!rulesResp.ok) throw new Error(`無法讀取 rules.json (HTTP ${rulesResp.status})`);
-          const [data, rules] = await Promise.all([dataResp.json(), rulesResp.json()]);
+          const [data, mtr, rules] = await Promise.all([
+            dataResp.json(),
+            mtrResp.json(),
+            rulesResp.json(),
+          ]);
 
           state.data = data;
+          state.mtr = mtr;
           state.rules = rules;
           state.stopToRoutes = buildStopIndex(data.routes || {});
+          state.mtrIndexMap = new Map();
+          (mtr.station_order || []).forEach((sid, idx) => {
+            state.mtrIndexMap.set(sid, idx);
+          });
 
           const stopCount = Object.keys(data.stops || {}).length;
           const routeCount = Object.keys(data.routes || {}).length;
-          el.metaLine.textContent = `GTFS 更新：${data.updated_at || "未知"}｜車站：${stopCount.toLocaleString()}｜路線方向：${routeCount.toLocaleString()}`;
+          const mtrCount = (mtr.station_order || []).length;
+          el.metaLine.textContent = `GTFS 更新：${data.updated_at || "未知"}｜車站：${stopCount.toLocaleString()}｜路線方向：${routeCount.toLocaleString()}｜港鐵車站：${mtrCount}`;
 
           const scopes = Array.isArray(rules.scope) ? rules.scope : [];
           el.scopeBadges.innerHTML =

@@ -61,5 +61,37 @@
       "section_fare": null,
       "verified": false
     }
+  ],
+  "minibus_fares": [
+    {
+      "id": "gmb_shatin_mos_placeholder",
+      "area": "沙田／馬鞍山",
+      "route": null,
+      "region": "NT",
+      "fares": {
+        "adult": null,
+        "student": null,
+        "child": null,
+        "joyyou": null,
+        "pwd": null
+      },
+      "section_fares": [],
+      "verified": false
+    },
+    {
+      "id": "gmb_tunnel_corridor_placeholder",
+      "area": "大老山／獅子山隧道走廊",
+      "route": null,
+      "region": "NT",
+      "fares": {
+        "adult": null,
+        "student": null,
+        "child": null,
+        "joyyou": null,
+        "pwd": null
+      },
+      "section_fares": [],
+      "verified": false
+    }
   ]
 }
