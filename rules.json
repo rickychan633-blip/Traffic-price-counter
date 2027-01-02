@@ -1,0 +1,65 @@
+{
+  "version": "B1-Lite-draft",
+  "status": "draft",
+  "scope": [
+    "沙田",
+    "馬鞍山",
+    "大老山隧道",
+    "獅子山隧道"
+  ],
+  "mtr_gmb_discount": 0.5,
+  "unverified_label": "僅計官方原價（未核實優惠）",
+  "bbi_rules": [
+    {
+      "id": "tate_cairn_bbi",
+      "corridor": "大老山隧道轉車站",
+      "description": "大老山隧道轉乘優惠（預留項目，未核實銀碼）",
+      "from_agencies": [],
+      "to_agencies": [],
+      "from_routes": [],
+      "to_routes": [],
+      "discount": null,
+      "verified": false
+    },
+    {
+      "id": "lion_rock_bbi",
+      "corridor": "獅子山隧道轉車站",
+      "description": "獅子山隧道轉乘優惠（預留項目，未核實銀碼）",
+      "from_agencies": [],
+      "to_agencies": [],
+      "from_routes": [],
+      "to_routes": [],
+      "discount": null,
+      "verified": false
+    },
+    {
+      "id": "shatin_mos_local_bbi",
+      "corridor": "沙田／馬鞍山區內轉乘",
+      "description": "沙田及馬鞍山區內巴士／專線小巴轉乘優惠（預留項目，未核實銀碼）",
+      "from_agencies": [],
+      "to_agencies": [],
+      "from_routes": [],
+      "to_routes": [],
+      "discount": null,
+      "verified": false
+    }
+  ],
+  "two_way_section": [
+    {
+      "id": "shatin_mos_section",
+      "area": "沙田／馬鞍山",
+      "description": "沙田及馬鞍山雙向分段收費（預留項目，未核實銀碼）",
+      "routes": [],
+      "section_fare": null,
+      "verified": false
+    },
+    {
+      "id": "tunnel_corridor_section",
+      "area": "大老山／獅子山隧道走廊",
+      "description": "大老山及獅子山隧道走廊雙向分段收費（預留項目，未核實銀碼）",
+      "routes": [],
+      "section_fare": null,
+      "verified": false
+    }
+  ]
+}

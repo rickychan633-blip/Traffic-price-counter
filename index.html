@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>香港交通票價精算系統（B1-Lite）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <style>
+    html, body {
+      height: 100%;
+      background-color: #090d16;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang HK", sans-serif;
+    }
+    .leaflet-container {
+      background: #0b1120;
+      font-family: inherit;
+    }
+    .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%);
+    }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: #1e293b;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col bg-slate-950 text-slate-100">
+  <!-- Header -->
+  <header class="shrink-0 border-b border-slate-800 bg-slate-900/95 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300 font-bold text-sm shrink-0">
+        HK
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100 truncate">
+          香港交通票價精算系統 <span class="text-cyan-400 font-mono text-xs sm:text-sm">B1-Lite</span>
+        </h1>
+        <div id="meta-line" class="text-[11px] text-slate-400 truncate">
+          載入 GTFS 及規則資料中…
+        </div>
+      </div>
+    </div>
+    <div id="scope-badges" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 min-h-0 flex flex-col lg:flex-row">
+    <!-- Left Sidebar -->
+    <aside class="w-full lg:w-[430px] xl:w-[460px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-900/80 flex flex-col max-h-[55vh] lg:max-h-none min-h-0">
+      <!-- Controls -->
+      <div class="p-3.5 border-b border-slate-800 space-y-3 shrink-0">
+        <!-- Origin / Destination Search -->
+        <div class="space-y-2 relative">
+          <!-- Origin -->
+          <div class="relative">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+              <input
+                id="origin-input"
+                type="text"
+                autocomplete="off"
+                placeholder="起點地名／地址（或點地圖落針）"
+                class="w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-400 focus:outline-none px-2.5 py-1.5 text-sm text-slate-100 placeholder-slate-500"
+              />
+              <button
+                id="pin-origin-btn"
+                type="button"
+                title="點擊地圖設起點"
+                class="shrink-0 px-2 py-1.5 rounded-lg text-xs font-medium border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition"
+              >
+                設起點
+              </button>
+              <button
+                id="clear-origin-btn"
+                type="button"
+                title="清除起點"
+                class="shrink-0 px-2 py-1.5 rounded-lg text-xs border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition"
+              >
+                ✕
+              </button>
+            </div>
+            <div
+              id="origin-dropdown"
+              class="hidden absolute left-4 right-0 mt-1 max-h-56 overflow-y-auto custom-scroll rounded-lg border border-slate-700 bg-slate-900 shadow-2xl z-30"
+            ></div>
+          </div>
+
+          <!-- Swap + Coord Row -->
+          <div class="flex items-center justify-between pl-4 text-[11px] text-slate-400 gap-2">
+            <div id="coords-summary" class="truncate">尚未設定起終點</div>
+            <button
+              id="swap-btn"
+              type="button"
+              class="shrink-0 px-2 py-0.5 rounded border border-slate-700 bg-slate-800/80 text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40 transition"
+            >
+              ⇅ 對調
+            </button>
+          </div>
+
+          <!-- Destination -->
+          <div class="relative">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0"></span>
+              <input
+                id="dest-input"
+                type="text"
+                autocomplete="off"
+                placeholder="終點地名／地址（或點地圖落針）"
+                class="w-full rounded-lg bg-slate-950 border border-slate-700 focus:border-rose-400 focus:outline-none px-2.5 py-1.5 text-sm text-slate-100 placeholder-slate-500"
+              />
+              <button
+                id="pin-dest-btn"
+                type="button"
+                title="點擊地圖設終點"
+                class="shrink-0 px-2 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300 hover:bg-rose-500/20 hover:border-rose-500/40 hover:text-rose-300 transition"
+              >
+                設終點
+              </button>
+              <button
+                id="clear-dest-btn"
+                type="button"
+                title="清除終點"
+                class="shrink-0 px-2 py-1.5 rounded-lg text-xs border border-slate-700 bg-slate-800 text-slate-300 hover:text-white transition"
+              >
+                ✕
+              </button>
+            </div>
+            <div
+              id="dest-dropdown"
+              class="hidden absolute left-4 right-0 mt-1 max-h-56 overflow-y-auto custom-scroll rounded-lg border border-slate-700 bg-slate-900 shadow-2xl z-30"
+            ></div>
+          </div>
+        </div>
+
+        <!-- Identity Selector -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-medium text-slate-400">乘客身份（即時重算及排序）</span>
+            <span class="text-[11px] text-slate-500">半徑 450 米內</span>
+          </div>
+          <div id="identity-group" class="grid grid-cols-5 gap-1">
+            <button data-id="adult" class="id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border transition">成人</button>
+            <button data-id="student" class="id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border transition">學生</button>
+            <button data-id="child" class="id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border transition">小童</button>
+            <button data-id="joyyou" class="id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border transition">樂悠咭</button>
+            <button data-id="pwd" class="id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border transition">殘疾人士</button>
+          </div>
+        </div>
+
+        <!-- Conditional Info Banners -->
+        <div id="identity-banner" class="hidden rounded-lg px-2.5 py-2 text-[11px] leading-relaxed border"></div>
+        <div id="status-banner" class="hidden rounded-lg px-2.5 py-1.5 text-[11px] border border-amber-500/30 bg-amber-500/10 text-amber-200"></div>
+      </div>
+
+      <!-- Results Header -->
+      <div class="px-3.5 py-2 border-b border-slate-800/80 flex items-center justify-between text-xs bg-slate-900/60 shrink-0">
+        <span id="results-count" class="text-slate-300 font-medium">等待輸入起終點</span>
+        <span class="text-[11px] text-slate-500">最平優先 → 最少站數</span>
+      </div>
+
+      <!-- Results List -->
+      <div id="results-list" class="flex-1 min-h-0 overflow-y-auto custom-scroll p-3 space-y-2">
+        <div class="rounded-xl border border-dashed border-slate-700/80 bg-slate-950/40 p-4 text-center text-xs text-slate-400 leading-relaxed">
+          於上方搜尋全港地名或直接點擊地圖落針，<br />
+          系統會搜尋起終點 450 米內車站的直達及同站轉乘 1 次方案。
+        </div>
+      </div>
+    </aside>
+
+    <!-- Map Container -->
+    <main class="flex-1 min-h-[260px] relative">
+      <div id="map" class="w-full h-full"></div>
+      <div class="absolute bottom-3 left-3 z-[400] rounded-lg border border-slate-700/90 bg-slate-900/90 backdrop-blur px-2.5 py-1.5 text-[11px] text-slate-300 pointer-events-none flex items-center gap-3">
+        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>起點</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-400"></span>終點</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-cyan-400"></span>第 1 程</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-amber-400"></span>第 2 程</span>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const RADIUS_M = 450;
+      const MAX_LEG1_PER_STOP = 25;
+      const MAX_RESULTS_DISPLAY = 60;
+      const DEFAULT_UNVERIFIED_LABEL = "僅計官方原價（未核實優惠）";
+      const SEARCH_ENDPOINTS = [
+        "https://geodata.gov.hk/gs/api/v1.0.0/locationSearch",
+        "https://www.map.gov.hk/gs/api/v1.0.0/locationSearch",
+      ];
+      const GEODETIC_TRANSFORM_URL = "https://www.geodetic.gov.hk/transform/v2/";
+
+      const state = {
+        data: null,
+        rules: null,
+        stopToRoutes: new Map(), // stopId -> Array<[routeId, stopIndex]>
+        identity: "adult",
+        pinMode: "origin", // "origin" | "dest"
+        origin: null, // { lat, lon, label }
+        dest: null, // { lat, lon, label }
+        results: [],
+        selectedIdx: -1,
+      };
+
+      const el = {
+        metaLine: document.getElementById("meta-line"),
+        scopeBadges: document.getElementById("scope-badges"),
+        originInput: document.getElementById("origin-input"),
+        destInput: document.getElementById("dest-input"),
+        originDropdown: document.getElementById("origin-dropdown"),
+        destDropdown: document.getElementById("dest-dropdown"),
+        pinOriginBtn: document.getElementById("pin-origin-btn"),
+        pinDestBtn: document.getElementById("pin-dest-btn"),
+        clearOriginBtn: document.getElementById("clear-origin-btn"),
+        clearDestBtn: document.getElementById("clear-dest-btn"),
+        swapBtn: document.getElementById("swap-btn"),
+        coordsSummary: document.getElementById("coords-summary"),
+        identityBanner: document.getElementById("identity-banner"),
+        statusBanner: document.getElementById("status-banner"),
+        resultsCount: document.getElementById("results-count"),
+        resultsList: document.getElementById("results-list"),
+      };
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function roundToCents(val) {
+        return Math.round((val + 1e-9) * 100) / 100;
+      }
+
+      function roundToTenCents(val) {
+        return Math.round((val + 1e-9) * 10) / 10;
+      }
+
+      function formatMoney(val) {
+        if (val === null || val === undefined || Number.isNaN(val)) {
+          return "票價未提供";
+        }
+        return "$" + roundToCents(val).toFixed(2);
+      }
+
+      function haversineMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = Math.PI / 180;
+        const dLat = (lat2 - lat1) * toRad;
+        const dLon = (lon2 - lon1) * toRad;
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(lat1 * toRad) *
+            Math.cos(lat2 * toRad) *
+            Math.sin(dLon / 2) *
+            Math.sin(dLon / 2);
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function isMtrRail(agency) {
+        return /^(MTR|MTR_RAIL|RAIL|LR)$/i.test(String(agency || "").trim());
+      }
+
+      function isGmb(agency) {
+        return /GMB/i.test(String(agency || "").trim());
+      }
+
+      // Pure-JS HK1980 Grid (EPSG:2326) -> WGS84 fallback (used ONLY if geodetic.gov.hk fails)
+      function hk80ToWgs84Fallback(easting, northing) {
+        const a = 6378388.0;
+        const f = 1 / 297.0;
+        const e2 = 2 * f - f * f;
+        const e4 = e2 * e2;
+        const e6 = e4 * e2;
+        const deg = Math.PI / 180;
+
+        const lat0 = 22.31213333333334 * deg;
+        const lon0 = 114.1785555555556 * deg;
+        const k0 = 1.0;
+        const E0 = 836694.05;
+        const N0 = 819069.8;
+
+        const M0 =
+          a *
+          ((1 - e2 / 4 - (3 * e4) / 64 - (5 * e6) / 256) * lat0 -
+            ((3 * e2) / 8 + (3 * e4) / 32 + (45 * e6) / 1024) * Math.sin(2 * lat0) +
+            ((15 * e4) / 256 + (45 * e6) / 1024) * Math.sin(4 * lat0) -
+            ((35 * e6) / 3072) * Math.sin(6 * lat0));
+
+        const M = M0 + (northing - N0) / k0;
+        const mu = M / (a * (1 - e2 / 4 - (3 * e4) / 64 - (5 * e6) / 256));
+        const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+
+        const phi1 =
+          mu +
+          ((3 * e1) / 2 - (27 * e1 ** 3) / 32) * Math.sin(2 * mu) +
+          ((21 * e1 ** 2) / 16 - (55 * e1 ** 4) / 32) * Math.sin(4 * mu) +
+          ((151 * e1 ** 3) / 96) * Math.sin(6 * mu) +
+          ((1097 * e1 ** 4) / 512) * Math.sin(8 * mu);
+
+        const sinP = Math.sin(phi1);
+        const cosP = Math.cos(phi1);
+        const tanP = Math.tan(phi1);
+        const ep2 = e2 / (1 - e2);
+
+        const N1 = a / Math.sqrt(1 - e2 * sinP * sinP);
+        const T1 = tanP * tanP;
+        const C1 = ep2 * cosP * cosP;
+        const R1 = (a * (1 - e2)) / Math.pow(1 - e2 * sinP * sinP, 1.5);
+        const D = (easting - E0) / (N1 * k0);
+
+        const latHK =
+          phi1 -
+          ((N1 * tanP) / R1) *
+            ((D * D) / 2 -
+              ((5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4) / 24 +
+              ((61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) *
+                D ** 6) /
+                720);
+
+        const lonHK =
+          lon0 +
+          (D -
+            ((1 + 2 * T1 + C1) * D ** 3) / 6 +
+            ((5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) *
+              D ** 5) /
+              120) /
+            cosP;
+
+        // Geocentric ECEF conversion on International 1924
+        const sL = Math.sin(latHK);
+        const cL = Math.cos(latHK);
+        const sO = Math.sin(lonHK);
+        const cO = Math.cos(lonHK);
+        const v = a / Math.sqrt(1 - e2 * sL * sL);
+        const X = v * cL * cO;
+        const Y = v * cL * sO;
+        const Z = v * (1 - e2) * sL;
+
+        // PROJ towgs84=-162.619,-276.959,-161.764,0.067753,-2.24365,-1.15883,-1.09425 (position vector)
+        const arcsec = Math.PI / (180 * 3600);
+        const dx = -162.619;
+        const dy = -276.959;
+        const dz = -161.764;
+        const rx = 0.067753 * arcsec;
+        const ry = -2.24365 * arcsec;
+        const rz = -1.15883 * arcsec;
+        const s = 1 + -1.09425e-6;
+
+        const Xw = dx + s * (X - rz * Y + ry * Z);
+        const Yw = dy + s * (rz * X + Y - rx * Z);
+        const Zw = dz + s * (-ry * X + rx * Y + Z);
+
+        // WGS84 ellipsoid ECEF -> geodetic
+        const aw = 6378137.0;
+        const fw = 1 / 298.257223563;
+        const e2w = 2 * fw - fw * fw;
+        const p = Math.hypot(Xw, Yw);
+        const lonW = Math.atan2(Yw, Xw);
+        let latW = Math.atan2(Zw, p * (1 - e2w));
+        for (let i = 0; i < 6; i++) {
+          const vw = aw / Math.sqrt(1 - e2w * Math.sin(latW) ** 2);
+          latW = Math.atan2(Zw + e2w * vw * Math.sin(latW), p);
+        }
+        return {
+          lat: latW / deg,
+          lon: lonW / deg,
+        };
+      }
+
+      // Map setup
+      const map = L.map("map", {
+        zoomControl: true,
+        attributionControl: true,
+      }).setView([22.382, 114.198], 13);
+
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors",
+      }).addTo(map);
+
+      let originMarker = null;
+      let destMarker = null;
+      let originCircle = null;
+      let destCircle = null;
+      const routeLayerGroup = L.layerGroup().addTo(map);
+
+      function makePinIcon(color) {
+        return L.divIcon({
+          className: "",
+          html: `<div style="width:16px;height:16px;border-radius:9999px;background:${color};border:2.5px solid #0f172a;box-shadow:0 0 0 2px rgba(255,255,255,0.45);"></div>`,
+          iconSize: [16, 16],
+          iconAnchor: [8, 8],
+        });
+      }
+
+      function setStatusMessage(msg) {
+        if (!msg) {
+          el.statusBanner.classList.add("hidden");
+          el.statusBanner.textContent = "";
+          return;
+        }
+        el.statusBanner.textContent = msg;
+        el.statusBanner.classList.remove("hidden");
+      }
+
+      function updatePinModeUI() {
+        const isOrig = state.pinMode === "origin";
+        el.pinOriginBtn.className = isOrig
+          ? "shrink-0 px-2 py-1.5 rounded-lg text-xs font-medium border border-emerald-400 bg-emerald-500/25 text-emerald-200 transition"
+          : "shrink-0 px-2 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300 hover:border-emerald-500/40 hover:text-emerald-300 transition";
+        el.pinDestBtn.className = !isOrig
+          ? "shrink-0 px-2 py-1.5 rounded-lg text-xs font-medium border border-rose-400 bg-rose-500/25 text-rose-200 transition"
+          : "shrink-0 px-2 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800 text-slate-300 hover:border-rose-500/40 hover:text-rose-300 transition";
+      }
+
+      function updateIdentityUI() {
+        document.querySelectorAll(".id-btn").forEach((btn) => {
+          const active = btn.dataset.id === state.identity;
+          btn.className = active
+            ? "id-btn px-1.5 py-1.5 rounded-lg text-xs font-semibold border border-cyan-400 bg-cyan-500/20 text-cyan-200 transition"
+            : "id-btn px-1.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-950/70 text-slate-300 hover:border-slate-500 hover:text-white transition";
+        });
+
+        if (state.identity === "joyyou" || state.identity === "pwd") {
+          el.identityBanner.className =
+            "rounded-lg px-2.5 py-2 text-[11px] leading-relaxed border border-amber-500/40 bg-amber-500/10 text-amber-200";
+          el.identityBanner.textContent =
+            "$10 或以下收 $2；$10 以上按原價兩折計算（四捨五入至角）；每人每月設 240 程優惠上限。";
+        } else if (state.identity === "student") {
+          el.identityBanner.className =
+            "rounded-lg px-2.5 py-2 text-[11px] leading-relaxed border border-sky-500/40 bg-sky-500/10 text-sky-200";
+          el.identityBanner.textContent =
+            "僅港鐵半價，巴士／專線小巴收成人全費。";
+        } else {
+          el.identityBanner.className = "hidden";
+          el.identityBanner.textContent = "";
+        }
+      }
+
+      function updateMarkersAndSummary() {
+        if (originMarker) {
+          map.removeLayer(originMarker);
+          originMarker = null;
+        }
+        if (originCircle) {
+          map.removeLayer(originCircle);
+          originCircle = null;
+        }
+        if (destMarker) {
+          map.removeLayer(destMarker);
+          destMarker = null;
+        }
+        if (destCircle) {
+          map.removeLayer(destCircle);
+          destCircle = null;
+        }
+
+        if (state.origin) {
+          const { lat, lon, label } = state.origin;
+          originMarker = L.marker([lat, lon], { icon: makePinIcon("#34d399") })
+            .addTo(map)
+            .bindPopup(`<b>起點</b><br>${escapeHtml(label)}`);
+          originCircle = L.circle([lat, lon], {
+            radius: RADIUS_M,
+            color: "#34d399",
+            weight: 1.5,
+            dashArray: "5 5",
+            fillColor: "#10b981",
+            fillOpacity: 0.08,
+          }).addTo(map);
+        }
+
+        if (state.dest) {
+          const { lat, lon, label } = state.dest;
+          destMarker = L.marker([lat, lon], { icon: makePinIcon("#fb7185") })
+            .addTo(map)
+            .bindPopup(`<b>終點</b><br>${escapeHtml(label)}`);
+          destCircle = L.circle([lat, lon], {
+            radius: RADIUS_M,
+            color: "#fb7185",
+            weight: 1.5,
+            dashArray: "5 5",
+            fillColor: "#f43f5e",
+            fillOpacity: 0.08,
+          }).addTo(map);
+        }
+
+        if (state.origin && state.dest) {
+          el.coordsSummary.textContent =
+            `${state.origin.lat.toFixed(4)},${state.origin.lon.toFixed(4)} → ${state.dest.lat.toFixed(4)},${state.dest.lon.toFixed(4)}`;
+        } else if (state.origin) {
+          el.coordsSummary.textContent = `起點：${state.origin.lat.toFixed(4)}, ${state.origin.lon.toFixed(4)}`;
+        } else if (state.dest) {
+          el.coordsSummary.textContent = `終點：${state.dest.lat.toFixed(4)}, ${state.dest.lon.toFixed(4)}`;
+        } else {
+          el.coordsSummary.textContent = "尚未設定起終點";
+        }
+      }
+
+      function setPoint(kind, lat, lon, label, pan = false) {
+        const point = { lat, lon, label };
+        if (kind === "origin") {
+          state.origin = point;
+          el.originInput.value = label;
+          if (!state.dest) {
+            state.pinMode = "dest";
+          }
+        } else {
+          state.dest = point;
+          el.destInput.value = label;
+        }
+        updatePinModeUI();
+        updateMarkersAndSummary();
+        if (pan) {
+          map.setView([lat, lon], Math.max(map.getZoom(), 15));
+        }
+        routeLayerGroup.clearLayers();
+        state.selectedIdx = -1;
+        calculateAndRender();
+      }
+
+      map.on("click", (e) => {
+        const kind = state.pinMode || (!state.origin ? "origin" : "dest");
+        const { lat, lng } = e.latlng;
+        const label = `地圖位置 (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+        setPoint(kind, lat, lng, label, false);
+      });
+
+      // Location search
+      async function searchLocation(query, signal) {
+        const qs = "?q=" + encodeURIComponent(query);
+        let lastErr = null;
+        for (const base of SEARCH_ENDPOINTS) {
+          try {
+            const resp = await fetch(base + qs, { signal });
+            if (!resp.ok) {
+              throw new Error(`HTTP ${resp.status}`);
+            }
+            const data = await resp.json();
+            if (Array.isArray(data)) {
+              return data;
+            }
+            throw new Error("Invalid search response");
+          } catch (err) {
+            if (err && err.name === "AbortError") throw err;
+            lastErr = err;
+          }
+        }
+        throw lastErr || new Error("Location search failed");
+      }
+
+      async function transformHk80ToWgs84(x, y) {
+        const url = `${GEODETIC_TRANSFORM_URL}?inSys=hkgrid&outSys=wgsgeog&e=${encodeURIComponent(x)}&n=${encodeURIComponent(y)}`;
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const res = await resp.json();
+          if (typeof res.wgsLat === "number" && typeof res.wgsLong === "number") {
+            return { lat: res.wgsLat, lon: res.wgsLong, via: "geodetic" };
+          }
+          throw new Error("Missing wgsLat/wgsLong");
+        } catch (_err) {
+          const fb = hk80ToWgs84Fallback(Number(x), Number(y));
+          return { lat: fb.lat, lon: fb.lon, via: "fallback" };
+        }
+      }
+
+      function attachSearch(kind, inputEl, dropdownEl) {
+        let timer = null;
+        let controller = null;
+
+        function hideDropdown() {
+          dropdownEl.classList.add("hidden");
+          dropdownEl.innerHTML = "";
+        }
+
+        inputEl.addEventListener("input", () => {
+          const q = inputEl.value.trim();
+          if (timer) clearTimeout(timer);
+          if (controller) controller.abort();
+          if (q.length < 1) {
+            hideDropdown();
+            return;
+          }
+          timer = setTimeout(async () => {
+            controller = new AbortController();
+            dropdownEl.innerHTML = `<div class="px-3 py-2 text-xs text-slate-400">搜尋中…</div>`;
+            dropdownEl.classList.remove("hidden");
+            try {
+              const items = await searchLocation(q, controller.signal);
+              if (!items.length) {
+                dropdownEl.innerHTML = `<div class="px-3 py-2 text-xs text-slate-400">找不到相關地點</div>`;
+                return;
+              }
+              const top = items.slice(0, 12);
+              dropdownEl.innerHTML = top
+                .map((item, idx) => {
+                  const name = item.nameZH || item.nameEN || "未命名地點";
+                  const district = item.districtZH || item.districtEN || "";
+                  const addr = item.addressZH || item.addressEN || "";
+                  return `<button type="button" data-idx="${idx}" class="w-full text-left px-3 py-2 border-b border-slate-800/80 last:border-b-0 hover:bg-slate-800 transition">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-medium text-slate-100 truncate">${escapeHtml(name)}</span>
+                      ${district ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">${escapeHtml(district)}</span>` : ""}
+                    </div>
+                    ${addr ? `<div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(addr)}</div>` : ""}
+                  </button>`;
+                })
+                .join("");
+
+              dropdownEl.querySelectorAll("button[data-idx]").forEach((btn) => {
+                btn.addEventListener("click", async () => {
+                  const item = top[Number(btn.dataset.idx)];
+                  const label = item.nameZH || item.nameEN || item.addressZH || item.addressEN || q;
+                  hideDropdown();
+                  setStatusMessage("轉換 HK80 座標中…");
+                  try {
+                    const coord = await transformHk80ToWgs84(item.x, item.y);
+                    if (coord.via === "fallback") {
+                      setStatusMessage("geodetic.gov.hk 暫時無法連線，已使用本機 EPSG:2326 公式轉換座標。");
+                    } else {
+                      setStatusMessage("");
+                    }
+                    setPoint(kind, coord.lat, coord.lon, label, true);
+                  } catch (err) {
+                    setStatusMessage("座標轉換失敗：" + (err.message || err));
+                  }
+                });
+              });
+            } catch (err) {
+              if (err && err.name === "AbortError") return;
+              dropdownEl.innerHTML = `<div class="px-3 py-2 text-xs text-rose-300">搜尋服務暫時未能連線，請直接點擊地圖落針。</div>`;
+            }
+          }, 350);
+        });
+
+        document.addEventListener("click", (e) => {
+          if (!dropdownEl.contains(e.target) && e.target !== inputEl) {
+            hideDropdown();
+          }
+        });
+      }
+
+      // Pricing engine
+      function calcLegFare(baseFare, agency, identity) {
+        if (baseFare === null || baseFare === undefined || Number(baseFare) <= 0) {
+          return null;
+        }
+        const f = Number(baseFare);
+        switch (identity) {
+          case "adult":
+            return roundToCents(f);
+          case "student":
+            return isMtrRail(agency) ? roundToTenCents(f * 0.5) : roundToCents(f);
+          case "child":
+            return roundToTenCents(f * 0.5);
+          case "joyyou":
+          case "pwd":
+            return f <= 10 ? Math.min(f, 2.0) : roundToTenCents(f * 0.2);
+          default:
+            return roundToCents(f);
+        }
+      }
+
+      function matchVerifiedBbi(r1, r2) {
+        const list = (state.rules && state.rules.bbi_rules) || [];
+        for (const rule of list) {
+          if (!rule || rule.verified !== true || rule.discount === null || rule.discount === undefined) {
+            continue;
+          }
+          const fromRouteMatch = !rule.from_routes?.length || rule.from_routes.includes(r1[0]);
+          const toRouteMatch = !rule.to_routes?.length || rule.to_routes.includes(r2[0]);
+          const fromAgMatch = !rule.from_agencies?.length || rule.from_agencies.includes(r1[1]);
+          const toAgMatch = !rule.to_agencies?.length || rule.to_agencies.includes(r2[1]);
+          if (fromRouteMatch && toRouteMatch && fromAgMatch && toAgMatch) {
+            return Number(rule.discount);
+          }
+        }
+        return null;
+      }
+
+      function matchVerifiedSection(r) {
+        const list = (state.rules && state.rules.two_way_section) || [];
+        for (const rule of list) {
+          if (!rule || rule.verified !== true || rule.section_fare === null || rule.section_fare === undefined) {
+            continue;
+          }
+          if (Array.isArray(rule.routes) && rule.routes.includes(r[0])) {
+            return Number(rule.section_fare);
+          }
+        }
+        return null;
+      }
+
+      function getUnverifiedLabel() {
+        return (state.rules && state.rules.unverified_label) || DEFAULT_UNVERIFIED_LABEL;
+      }
+
+      function priceCandidate(candidate) {
+        const identity = state.identity;
+        const { routes } = state.data;
+
+        if (candidate.type === "direct") {
+          const r1 = routes[candidate.r1];
+          const verifiedSec = matchVerifiedSection(r1);
+          const base = verifiedSec !== null ? verifiedSec : r1[3];
+          const fare1 = calcLegFare(base, r1[1], identity);
+          const hasUnverified = verifiedSec === null;
+          return {
+            ...candidate,
+            legFares: [fare1],
+            totalFare: fare1,
+            discountNote: null,
+            hasUnverified,
+          };
+        }
+
+        const r1 = routes[candidate.r1];
+        const r2 = routes[candidate.r2];
+        const sec1 = matchVerifiedSection(r1);
+        const sec2 = matchVerifiedSection(r2);
+        const f1 = calcLegFare(sec1 !== null ? sec1 : r1[3], r1[1], identity);
+        const f2 = calcLegFare(sec2 !== null ? sec2 : r2[3], r2[1], identity);
+
+        if (f1 === null || f2 === null) {
+          return {
+            ...candidate,
+            legFares: [f1, f2],
+            totalFare: null,
+            discountNote: null,
+            hasUnverified: true,
+          };
+        }
+
+        let total = roundToCents(f1 + f2);
+        let discountNote = null;
+        let bbiVerified = false;
+
+        const verifiedBbi = matchVerifiedBbi(r1, r2);
+        if (verifiedBbi !== null) {
+          total = roundToCents(Math.max(0, total - verifiedBbi));
+          discountNote = `已套用核實轉乘優惠 -${formatMoney(verifiedBbi)}`;
+          bbiVerified = true;
+        } else {
+          const mtrGmb =
+            (isMtrRail(r1[1]) && isGmb(r2[1])) || (isGmb(r1[1]) && isMtrRail(r2[1]));
+          const dVal = state.rules && typeof state.rules.mtr_gmb_discount === "number"
+            ? state.rules.mtr_gmb_discount
+            : 0;
+          if (mtrGmb && dVal > 0) {
+            total = roundToCents(Math.max(0, total - dVal));
+            discountNote = `已套用港鐵／專線小巴轉乘 -${formatMoney(dVal)}`;
+          }
+        }
+
+        const hasUnverified = !bbiVerified || sec1 === null || sec2 === null;
+        return {
+          ...candidate,
+          legFares: [f1, f2],
+          totalFare: total,
+          discountNote,
+          hasUnverified,
+        };
+      }
+
+      // Routing engine (450m, Direct + Same-Stop 1-Transfer)
+      function findNearbyStops(lat, lon) {
+        const { stops } = state.data;
+        const list = [];
+        for (const [sid, info] of Object.entries(stops)) {
+          if (!state.stopToRoutes.has(sid)) continue;
+          const d = haversineMeters(lat, lon, info[1], info[2]);
+          if (d <= RADIUS_M) {
+            list.push({ id: sid, dist: d });
+          }
+        }
+        return list;
+      }
+
+      function comparePriced(a, b) {
+        const aMissing = a.totalFare === null || a.totalFare === undefined;
+        const bMissing = b.totalFare === null || b.totalFare === undefined;
+        if (aMissing !== bMissing) return aMissing ? 1 : -1;
+        if (!aMissing && a.totalFare !== b.totalFare) return a.totalFare - b.totalFare;
+        if (a.totalStops !== b.totalStops) return a.totalStops - b.totalStops;
+        const aLegs = a.type === "direct" ? 1 : 2;
+        const bLegs = b.type === "direct" ? 1 : 2;
+        if (aLegs !== bLegs) return aLegs - bLegs;
+        return a.walkDist - b.walkDist;
+      }
+
+      function computeRoutes() {
+        const { routes } = state.data;
+        const originNearby = findNearbyStops(state.origin.lat, state.origin.lon);
+        const destNearby = findNearbyStops(state.dest.lat, state.dest.lon);
+
+        if (!originNearby.length || !destNearby.length) {
+          return {
+            originStops: originNearby.length,
+            destStops: destNearby.length,
+            results: [],
+          };
+        }
+
+        const originDistMap = new Map(originNearby.map((s) => [s.id, s.dist]));
+        const destDistMap = new Map(destNearby.map((s) => [s.id, s.dist]));
+
+        // Map routeId -> best origin board index (lowest index, then shortest walk)
+        const originRouteBoard = new Map();
+        for (const s of originNearby) {
+          const refs = state.stopToRoutes.get(s.id) || [];
+          for (const [rid, idx] of refs) {
+            const prev = originRouteBoard.get(rid);
+            if (!prev || idx < prev.idx || (idx === prev.idx && s.dist < prev.dist)) {
+              originRouteBoard.set(rid, { idx, stopId: s.id, dist: s.dist });
+            }
+          }
+        }
+
+        // Map routeId -> best dest alight index (highest index? For direct we want minimal j-i; store all nearby dest indices per route)
+        const destRouteAlights = new Map();
+        for (const s of destNearby) {
+          const refs = state.stopToRoutes.get(s.id) || [];
+          for (const [rid, idx] of refs) {
+            let arr = destRouteAlights.get(rid);
+            if (!arr) {
+              arr = [];
+              destRouteAlights.set(rid, arr);
+            }
+            arr.push({ idx, stopId: s.id, dist: s.dist });
+          }
+        }
+
+        // 1. Direct routes
+        const directResults = [];
+        for (const [rid, origRefs] of originRouteBoard.entries()) {
+          const dArr = destRouteAlights.get(rid);
+          if (!dArr) continue;
+          const stopIds = routes[rid][4];
+          // Check all nearby origin stops on this route for best (i < j) pair
+          let best = null;
+          for (const s of originNearby) {
+            const refs = state.stopToRoutes.get(s.id) || [];
+            for (const [r2, i] of refs) {
+              if (r2 !== rid) continue;
+              for (const d of dArr) {
+                if (i >= d.idx) continue;
+                const stopsCnt = d.idx - i;
+                const walk = s.dist + d.dist;
+                if (
+                  !best ||
+                  stopsCnt < best.totalStops ||
+                  (stopsCnt === best.totalStops && walk < best.walkDist)
+                ) {
+                  best = {
+                    type: "direct",
+                    r1: rid,
+                    i1: i,
+                    j1: d.idx,
+                    b1: s.id,
+                    a1: d.stopId,
+                    totalStops: stopsCnt,
+                    walkDist: walk,
+                  };
+                }
+              }
+            }
+          }
+          if (best && stopIds.length) {
+            directResults.push(priceCandidate(best));
+          }
+        }
+
+        // 2. Same-stop 1-Transfer
+        // Collect leg1 candidates reaching each transfer stopId
+        const leg1ByStop = new Map(); // stopId -> Array<{ rid, i1, tIdx, b1, legStops, walk1, leg1Fare }>
+        for (const [rid, board] of originRouteBoard.entries()) {
+          const route = routes[rid];
+          const stopIds = route[4];
+          const leg1Fare = calcLegFare(route[3], route[1], state.identity);
+          for (let tIdx = board.idx + 1; tIdx < stopIds.length; tIdx++) {
+            const tStopId = stopIds[tIdx];
+            if (originDistMap.has(tStopId) && destDistMap.has(tStopId)) continue;
+            let list = leg1ByStop.get(tStopId);
+            if (!list) {
+              list = [];
+              leg1ByStop.set(tStopId, list);
+            }
+            list.push({
+              rid,
+              i1: board.idx,
+              tIdx,
+              b1: board.stopId,
+              legStops: tIdx - board.idx,
+              walk1: board.dist,
+              leg1Fare,
+              routeKey: `${route[0]}|${route[1]}`,
+            });
+          }
+        }
+
+        // Cap per-stop leg1 list to top MAX_LEG1_PER_STOP cheapest/shortest distinct routes
+        for (const [tStopId, list] of leg1ByStop.entries()) {
+          if (list.length > MAX_LEG1_PER_STOP) {
+            list.sort((a, b) => {
+              const am = a.leg1Fare === null;
+              const bm = b.leg1Fare === null;
+              if (am !== bm) return am ? 1 : -1;
+              if (!am && a.leg1Fare !== b.leg1Fare) return a.leg1Fare - b.leg1Fare;
+              if (a.legStops !== b.legStops) return a.legStops - b.legStops;
+              return a.walk1 - b.walk1;
+            });
+            leg1ByStop.set(tStopId, list.slice(0, MAX_LEG1_PER_STOP));
+          }
+        }
+
+        // Match against leg2 routes reaching destination from same tStopId
+        const bestPair = new Map(); // `${r1}>>${r2}` -> priced candidate
+        for (const [r2, dArr] of destRouteAlights.entries()) {
+          const route2 = routes[r2];
+          const stopIds2 = route2[4];
+          const route2Key = `${route2[0]}|${route2[1]}`;
+          // Best alight per route2 is highest index for reaching further stops, but for fewest stops pick smallest j > tIdx
+          let maxDestIdx = -1;
+          for (const d of dArr) {
+            if (d.idx > maxDestIdx) maxDestIdx = d.idx;
+          }
+          for (let tIdx2 = 0; tIdx2 < maxDestIdx; tIdx2++) {
+            const tStopId = stopIds2[tIdx2];
+            const leg1List = leg1ByStop.get(tStopId);
+            if (!leg1List) continue;
+
+            // Find closest dest alight strictly after tIdx2
+            let bestDest = null;
+            for (const d of dArr) {
+              if (d.idx <= tIdx2) continue;
+              const stops2 = d.idx - tIdx2;
+              if (
+                !bestDest ||
+                stops2 < bestDest.stops2 ||
+                (stops2 === bestDest.stops2 && d.dist < bestDest.dist)
+              ) {
+                bestDest = { j2: d.idx, a2: d.stopId, stops2, dist: d.dist };
+              }
+            }
+            if (!bestDest) continue;
+
+            for (const l1 of leg1List) {
+              if (l1.rid === r2 || l1.routeKey === route2Key) continue;
+              const pairKey = `${l1.rid}>>${r2}`;
+              const cand = priceCandidate({
+                type: "transfer",
+                r1: l1.rid,
+                i1: l1.i1,
+                j1: l1.tIdx,
+                b1: l1.b1,
+                a1: tStopId,
+                r2,
+                i2: tIdx2,
+                j2: bestDest.j2,
+                b2: tStopId,
+                a2: bestDest.a2,
+                transferStop: tStopId,
+                totalStops: l1.legStops + bestDest.stops2,
+                walkDist: l1.walk1 + bestDest.dist,
+              });
+              const prev = bestPair.get(pairKey);
+              if (!prev || comparePriced(cand, prev) < 0) {
+                bestPair.set(pairKey, cand);
+              }
+            }
+          }
+        }
+
+        const merged = directResults.concat(Array.from(bestPair.values()));
+        merged.sort(comparePriced);
+        return {
+          originStops: originNearby.length,
+          destStops: destNearby.length,
+          results: merged,
+        };
+      }
+
+      function renderResults() {
+        const list = state.results;
+        if (!state.origin || !state.dest) {
+          el.resultsCount.textContent = "等待輸入起終點";
+          return;
+        }
+        if (!list.length) {
+          el.resultsCount.textContent = "0 個方案";
+          el.resultsList.innerHTML = `<div class="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+            起終點 450 米內未找到直達或同站轉乘 1 次路線。
+          </div>`;
+          return;
+        }
+
+        const shown = list.slice(0, MAX_RESULTS_DISPLAY);
+        el.resultsCount.textContent =
+          list.length > shown.length
+            ? `顯示最平首 ${shown.length} / 共 ${list.length} 個方案`
+            : `共 ${list.length} 個方案`;
+
+        const { stops, routes } = state.data;
+        const unverifiedLabel = getUnverifiedLabel();
+
+        el.resultsList.innerHTML = shown
+          .map((item, idx) => {
+            const active = idx === state.selectedIdx;
+            const r1 = routes[item.r1];
+            const b1Name = (stops[item.b1] && stops[item.b1][0]) || item.b1;
+            const a1Name = (stops[item.a1] && stops[item.a1][0]) || item.a1;
+            const borderCls = active
+              ? "border-cyan-400 bg-cyan-950/30 ring-1 ring-cyan-400/40"
+              : "border-slate-800 bg-slate-950/65 hover:border-slate-600";
+
+            const fareStr = formatMoney(item.totalFare);
+            const fareCls = item.totalFare === null ? "text-slate-400 text-xs" : "text-cyan-300 text-base font-bold font-mono";
+
+            let bodyHtml = "";
+            if (item.type === "direct") {
+              bodyHtml = `
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-500/30 text-[11px] font-mono font-semibold">${escapeHtml(r1[0])}</span>
+                  <span class="text-[11px] text-slate-400">${escapeHtml(r1[1])}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">直達</span>
+                </div>
+                <div class="text-[11px] text-slate-300 mt-1.5 leading-snug">
+                  <span class="text-slate-400">上：</span>${escapeHtml(b1Name)}<br />
+                  <span class="text-slate-400">落：</span>${escapeHtml(a1Name)}
+                </div>
+              `;
+            } else {
+              const r2 = routes[item.r2];
+              const a2Name = (stops[item.a2] && stops[item.a2][0]) || item.a2;
+              bodyHtml = `
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-500/30 text-[11px] font-mono font-semibold">${escapeHtml(r1[0])}</span>
+                  <span class="text-[10px] text-slate-500">${escapeHtml(r1[1])}</span>
+                  <span class="text-slate-500 text-xs">→</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-500/30 text-[11px] font-mono font-semibold">${escapeHtml(r2[0])}</span>
+                  <span class="text-[10px] text-slate-500">${escapeHtml(r2[1])}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">轉 1 次</span>
+                </div>
+                <div class="text-[11px] text-slate-300 mt-1.5 leading-snug">
+                  <span class="text-slate-400">上：</span>${escapeHtml(b1Name)} <span class="text-slate-500">(${formatMoney(item.legFares[0])})</span><br />
+                  <span class="text-amber-300">轉：</span>${escapeHtml(a1Name)}<br />
+                  <span class="text-slate-400">落：</span>${escapeHtml(a2Name)} <span class="text-slate-500">(${formatMoney(item.legFares[1])})</span>
+                </div>
+              `;
+            }
+
+            const notesHtml = `
+              <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${item.totalStops} 站</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">步行 ${Math.round(item.walkDist)} m</span>
+                ${item.discountNote ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">${escapeHtml(item.discountNote)}</span>` : ""}
+                ${item.hasUnverified ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-200 border border-amber-500/30">${escapeHtml(unverifiedLabel)}</span>` : ""}
+              </div>
+            `;
+
+            return `<button type="button" data-idx="${idx}" class="result-card w-full text-left rounded-xl border p-3 transition ${borderCls}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">${bodyHtml}</div>
+                <div class="text-right shrink-0">${fareCls.includes("text-base") ? `<div class="${fareCls}">${fareStr}</div>` : `<div class="${fareCls}">${fareStr}</div>`}</div>
+              </div>
+              ${notesHtml}
+            </button>`;
+          })
+          .join("");
+
+        el.resultsList.querySelectorAll(".result-card").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.idx);
+            selectResult(idx);
+          });
+        });
+      }
+
+      function selectResult(idx) {
+        const item = state.results[idx];
+        if (!item) return;
+        state.selectedIdx = idx;
+        renderResults();
+        drawRouteOnMap(item);
+      }
+
+      function drawRouteOnMap(item) {
+        routeLayerGroup.clearLayers();
+        const { stops, routes } = state.data;
+        const boundsPts = [
+          [state.origin.lat, state.origin.lon],
+          [state.dest.lat, state.dest.lon],
+        ];
+
+        const drawLeg = (routeKey, iStart, iEnd, color, legLabel) => {
+          const r = routes[routeKey];
+          const seq = r[4].slice(iStart, iEnd + 1);
+          const latlngs = [];
+          seq.forEach((sid, k) => {
+            const s = stops[sid];
+            if (!s) return;
+            latlngs.push([s[1], s[2]]);
+            boundsPts.push([s[1], s[2]]);
+            const isEnd = k === 0 || k === seq.length - 1;
+            L.circleMarker([s[1], s[2]], {
+              radius: isEnd ? 6 : 3.5,
+              color: "#0f172a",
+              weight: isEnd ? 2 : 1,
+              fillColor: color,
+              fillOpacity: 1,
+            })
+              .bindPopup(`<b>${escapeHtml(legLabel)} ${escapeHtml(r[0])}</b><br>${escapeHtml(s[0])}`)
+              .addTo(routeLayerGroup);
+          });
+          if (latlngs.length >= 2) {
+            L.polyline(latlngs, {
+              color,
+              weight: 4.5,
+              opacity: 0.9,
+            }).addTo(routeLayerGroup);
+          }
+          return latlngs;
+        };
+
+        const ll1 = drawLeg(item.r1, item.i1, item.j1, "#22d3ee", "第 1 程");
+        if (ll1.length) {
+          L.polyline(
+            [[state.origin.lat, state.origin.lon], ll1[0]],
+            { color: "#34d399", weight: 2.5, dashArray: "5 6", opacity: 0.85 }
+          ).addTo(routeLayerGroup);
+        }
+
+        if (item.type === "direct") {
+          if (ll1.length) {
+            L.polyline(
+              [ll1[ll1.length - 1], [state.dest.lat, state.dest.lon]],
+              { color: "#fb7185", weight: 2.5, dashArray: "5 6", opacity: 0.85 }
+            ).addTo(routeLayerGroup);
+          }
+        } else {
+          const ll2 = drawLeg(item.r2, item.i2, item.j2, "#f59e0b", "第 2 程");
+          if (ll2.length) {
+            L.polyline(
+              [ll2[ll2.length - 1], [state.dest.lat, state.dest.lon]],
+              { color: "#fb7185", weight: 2.5, dashArray: "5 6", opacity: 0.85 }
+            ).addTo(routeLayerGroup);
+          }
+        }
+
+        if (boundsPts.length >= 2) {
+          map.fitBounds(boundsPts, { padding: [40, 40], maxZoom: 16 });
+        }
+      }
+
+      function calculateAndRender() {
+        if (!state.data || !state.origin || !state.dest) {
+          state.results = [];
+          renderResults();
+          return;
+        }
+        const { originStops, destStops, results } = computeRoutes();
+        state.results = results;
+        if (!originStops || !destStops) {
+          setStatusMessage(
+            `附近 450 米車站：起點 ${originStops} 個／終點 ${destStops} 個（需各至少 1 個）。`
+          );
+        } else {
+          setStatusMessage("");
+        }
+        if (state.selectedIdx >= results.length) {
+          state.selectedIdx = -1;
+        }
+        renderResults();
+        if (results.length > 0 && state.selectedIdx === -1) {
+          selectResult(0);
+        }
+      }
+
+      function buildStopIndex(routes) {
+        const idxMap = new Map();
+        for (const [rid, info] of Object.entries(routes)) {
+          const stopIds = info[4];
+          if (!Array.isArray(stopIds)) continue;
+          for (let i = 0; i < stopIds.length; i++) {
+            const sid = stopIds[i];
+            let arr = idxMap.get(sid);
+            if (!arr) {
+              arr = [];
+              idxMap.set(sid, arr);
+            }
+            arr.push([rid, i]);
+          }
+        }
+        return idxMap;
+      }
+
+      function bindControls() {
+        el.pinOriginBtn.addEventListener("click", () => {
+          state.pinMode = "origin";
+          updatePinModeUI();
+        });
+        el.pinDestBtn.addEventListener("click", () => {
+          state.pinMode = "dest";
+          updatePinModeUI();
+        });
+        el.clearOriginBtn.addEventListener("click", () => {
+          state.origin = null;
+          el.originInput.value = "";
+          state.pinMode = "origin";
+          state.selectedIdx = -1;
+          routeLayerGroup.clearLayers();
+          updatePinModeUI();
+          updateMarkersAndSummary();
+          calculateAndRender();
+        });
+        el.clearDestBtn.addEventListener("click", () => {
+          state.dest = null;
+          el.destInput.value = "";
+          state.pinMode = "dest";
+          state.selectedIdx = -1;
+          routeLayerGroup.clearLayers();
+          updatePinModeUI();
+          updateMarkersAndSummary();
+          calculateAndRender();
+        });
+        el.swapBtn.addEventListener("click", () => {
+          const tmp = state.origin;
+          state.origin = state.dest;
+          state.dest = tmp;
+          el.originInput.value = state.origin ? state.origin.label : "";
+          el.destInput.value = state.dest ? state.dest.label : "";
+          state.selectedIdx = -1;
+          routeLayerGroup.clearLayers();
+          updateMarkersAndSummary();
+          calculateAndRender();
+        });
+
+        document.querySelectorAll(".id-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.identity = btn.dataset.id;
+            updateIdentityUI();
+            if (state.data && state.origin && state.dest) {
+              state.selectedIdx = -1;
+              calculateAndRender();
+            }
+          });
+        });
+
+        attachSearch("origin", el.originInput, el.originDropdown);
+        attachSearch("dest", el.destInput, el.destDropdown);
+      }
+
+      async function init() {
+        updatePinModeUI();
+        updateIdentityUI();
+        bindControls();
+
+        try {
+          const [dataResp, rulesResp] = await Promise.all([
+            fetch("./data.json"),
+            fetch("./rules.json"),
+          ]);
+          if (!dataResp.ok) throw new Error(`無法讀取 data.json (HTTP ${dataResp.status})`);
+          if (!rulesResp.ok) throw new Error(`無法讀取 rules.json (HTTP ${rulesResp.status})`);
+          const [data, rules] = await Promise.all([dataResp.json(), rulesResp.json()]);
+
+          state.data = data;
+          state.rules = rules;
+          state.stopToRoutes = buildStopIndex(data.routes || {});
+
+          const stopCount = Object.keys(data.stops || {}).length;
+          const routeCount = Object.keys(data.routes || {}).length;
+          el.metaLine.textContent = `GTFS 更新：${data.updated_at || "未知"}｜車站：${stopCount.toLocaleString()}｜路線方向：${routeCount.toLocaleString()}`;
+
+          const scopes = Array.isArray(rules.scope) ? rules.scope : [];
+          el.scopeBadges.innerHTML =
+            `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200">${escapeHtml(rules.status || "draft")} 規則草稿</span>` +
+            scopes
+              .map(
+                (s) =>
+                  `<span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">${escapeHtml(s)}</span>`
+              )
+              .join("");
+        } catch (err) {
+          el.metaLine.textContent = "資料載入失敗";
+          setStatusMessage("載入錯誤：" + (err.message || err));
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
